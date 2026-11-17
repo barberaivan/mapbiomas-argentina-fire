@@ -12,8 +12,15 @@ lo que `stehman2014(s, r, m, Nh_strata)` espera, para que unirlo sea un `read.cs
 
 QUÉ HACE
 --------
-Por año-fuego:
-  1. Lee el export de CEO del año (`ceo_data/preliminar_val_ceo/`) y se queda con las filas YA
+Por año-fuego y por ola (`--waves`, por defecto 1 y 2; agregado 2026-11-17):
+  0. Cada ola es un proyecto de CEO distinto, con su export en `ceo_data/wave<N>/` (uno por año)
+     y su crosswalk (`ceo_crosswalk_fy<FY>.csv` la ola 1, `..._w2.csv` la 2). Las olas se juntan
+     en un solo input por año: ambas salen de rangos consecutivos de la MISMA lista congelada por
+     estrato (`03_ceo_export.py`, "SEGUNDA OLA"), así que su unión sigue siendo una muestra
+     aleatoria simple dentro de cada estrato, y los PLOTID no se pisan (1-300 / 301-600).
+     Una ola a medias entra con lo interpretado: los PLOTID se sortearon al azar dentro de la
+     ola, así que lo hecho es una submuestra aleatoria mientras no se salteen puntos por difíciles.
+  1. Lee el export de CEO del año (`ceo_data/wave<N>/`, uno por año) y se queda con las filas YA
      INTERPRETADAS (`collection_time` no vacío). Acepta los dos formatos que exporta CEO:
        - "sample data" (`<projectid>-samples.csv`): una columna por pregunta, respuesta en texto
          (`Si`/`No`, `Confianza` entera). El nombre no dice el año, así que se elige el archivo
@@ -65,7 +72,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 _s1 = import_module("01_strata_export")
 FIRE_YEARS = _s1.FIRE_YEARS
 
-CEO_DIR = Path(__file__).resolve().parent / "ceo_data" / "preliminar_val_ceo"
+CEO_DATA = Path(__file__).resolve().parent / "ceo_data"
+WAVES = (1, 2)
+
+
+def ceo_dir(wave):
+    return CEO_DATA / f"wave{wave}"
+
+
+def wave_suffix(wave):
+    """Sufijo de los archivos de `03_ceo_export.py` (mismo criterio que su `suffix()`)."""
+    return "" if wave == 1 else f"_w{wave}"
 CROSSWALK_DIR = Path(__file__).resolve().parent / "outputs" / "ceo"
 OUT_DIR = Path(__file__).resolve().parent / "outputs"
 
@@ -86,20 +103,21 @@ def _burned_question_year(src):
     return None
 
 
-def find_ceo_csv(fy):
-    """(ruta, formato) del export de CEO para `fy`. Prefiere "samples" sobre "plot-data"."""
-    samples = [Path(f) for f in sorted(glob.glob(str(CEO_DIR / "*-samples.csv")))
+def find_ceo_csv(fy, wave=1):
+    """(ruta, formato) del export de CEO para `fy` y `wave`. Prefiere "samples" sobre "plot-data"."""
+    d = ceo_dir(wave)
+    samples = [Path(f) for f in sorted(glob.glob(str(d / "*-samples.csv")))
                if _burned_question_year(f) == fy]
     if len(samples) > 1:
-        sys.exit(f"[error] fy{fy}: {len(samples)} exports 'samples' para el mismo año — dejar uno: "
-                 f"{[p.name for p in samples]}")
+        sys.exit(f"[error] fy{fy} ola {wave}: {len(samples)} exports 'samples' para el mismo año: "
+                 f"dejar uno: {[p.name for p in samples]}")
     if samples:
         return samples[0], "samples"
 
-    pattern = str(CEO_DIR / f"ceo-MB-Fuego-Col-01---Validación-{fy}-plot-data-*.csv")
+    pattern = str(d / f"ceo-MB-Fuego-Col-01---Validación-{fy}-plot-data-*.csv")
     hits = sorted(glob.glob(pattern))
     if not hits:
-        sys.exit(f"[error] no encontré ningún export de CEO para fy{fy} en {CEO_DIR}")
+        sys.exit(f"[error] no encontré ningún export de CEO para fy{fy} en {d}")
     if len(hits) > 1:
         print(f"[warn] fy{fy}: {len(hits)} exports de CEO encontrados, uso el más reciente "
               f"por nombre: {Path(hits[-1]).name}")
@@ -131,11 +149,11 @@ def _answers_samples(df):
     return burned == "Si", burned == "No", border == "Si", conf
 
 
-def load_ceo(fy):
+def load_ceo(fy, wave=1):
     """Filas YA interpretadas (`collection_time` no vacío), con `ref_burned`/`is_border`/
     `confidence` ya extraídas de las respuestas. NO excluye `flagged==true` acá — eso se
     reporta y se filtra en `build()`, para que el conteo de no-interpretables quede visible."""
-    src, fmt = find_ceo_csv(fy)
+    src, fmt = find_ceo_csv(fy, wave)
     df = pd.read_csv(src, encoding="utf-8-sig")
     df = df[df["collection_time"].notna() & (df["collection_time"] != "")].copy()
 
@@ -156,15 +174,20 @@ def load_ceo(fy):
     df["is_border"] = border
     df["confidence"] = conf
     df["plotid"] = df["plotid"].astype(int)
+    if df["plotid"].duplicated().any():
+        sys.exit(f"[error] fy{fy} ola {wave}: PLOTID repetidos en {src.name}: "
+                 f"{sorted(df.loc[df['plotid'].duplicated(), 'plotid'].unique())}")
+    df["wave"] = wave
 
-    return df[["plotid", "email", "collection_time", "analysis_duration", "ref_burned",
+    return df[["plotid", "wave", "email", "collection_time", "analysis_duration", "ref_burned",
                "is_border", "confidence", "uninterpretable", "flagged_reason"]]
 
 
-def load_crosswalk(fy):
-    src = CROSSWALK_DIR / f"ceo_crosswalk_fy{fy}.csv"
+def load_crosswalk(fy, wave=1):
+    src = CROSSWALK_DIR / f"ceo_crosswalk_fy{fy}{wave_suffix(wave)}.csv"
     if not src.exists():
-        sys.exit(f"[error] {src} no existe — correr 03_ceo_export.py --export --year {fy} primero")
+        sys.exit(f"[error] {src} no existe: correr 03_ceo_export.py --export --year {fy} "
+                 f"--wave {wave} primero")
     df = pd.read_csv(src)
     df["PLOTID"] = df["PLOTID"].astype(int)
     df["stratum"] = df["stratum"].astype(int)
@@ -177,15 +200,21 @@ def weights_csv_exists(fy):
 
 
 # ---------------------------------------------------------------------------
-def build(fy):
-    ceo = load_ceo(fy)
-    cross = load_crosswalk(fy)
-
-    df = ceo.merge(cross, left_on="plotid", right_on="PLOTID", how="left", validate="one_to_one")
-    missing = df["stratum"].isna()
-    if missing.any():
-        sys.exit(f"[error] fy{fy}: {missing.sum()} PLOTID interpretados no aparecen en el "
-                  f"crosswalk — ¿export de CEO de un año/versión distinta?")
+def build(fy, waves=WAVES):
+    parts = []
+    for wave in waves:
+        ceo = load_ceo(fy, wave)
+        cross = load_crosswalk(fy, wave)
+        part = ceo.merge(cross, left_on="plotid", right_on="PLOTID", how="left",
+                         validate="one_to_one")
+        missing = part["stratum"].isna()
+        if missing.any():
+            sys.exit(f"[error] fy{fy} ola {wave}: {missing.sum()} PLOTID interpretados no aparecen "
+                     f"en el crosswalk: ¿export de CEO de un año/ola distinta?")
+        parts.append(part)
+    df = pd.concat(parts, ignore_index=True)
+    if df["plotid"].duplicated().any():
+        sys.exit(f"[error] fy{fy}: PLOTID repetidos entre olas: revisar los exports de CEO")
 
     n_total = len(df)
     n_uninterp = int(df["uninterpretable"].sum())
@@ -193,7 +222,7 @@ def build(fy):
 
     df.insert(0, "fire_year", fy)
     df = df.rename(columns={"LON": "lon", "LAT": "lat"})
-    cols = ["fire_year", "plotid", "lon", "lat", "stratum", "map_burned", "ref_burned",
+    cols = ["fire_year", "plotid", "wave", "lon", "lat", "stratum", "map_burned", "ref_burned",
             "confidence", "is_border", "uninterpretable", "flagged_reason",
             "email", "collection_time", "analysis_duration"]
     df = df[cols].sort_values("plotid")
@@ -203,8 +232,10 @@ def build(fy):
     df.to_csv(out, index=False)
 
     by_stratum = usable["stratum"].value_counts().sort_index()
-    print(f"[export] fy{fy} — {n_total} interpretados, {n_uninterp} no-interpretables excluidos, "
-          f"{len(usable)} usables")
+    by_wave = df["wave"].value_counts().sort_index()
+    print(f"[export] fy{fy}: {n_total} interpretados ("
+          + ", ".join(f"ola {w}: {n}" for w, n in by_wave.items())
+          + f"), {n_uninterp} no-interpretables excluidos, {len(usable)} usables")
     print(f"          usables por estrato: " +
           ", ".join(f"S{h}={by_stratum.get(h, 0)}" for h in (1, 2, 3)))
     if not weights_csv_exists(fy):
@@ -214,13 +245,14 @@ def build(fy):
     return df
 
 
-def check(fy):
-    ceo_src, fmt = find_ceo_csv(fy)
-    ceo = load_ceo(fy)
-    print(f"[check] fy{fy} — CEO ({fmt}): {ceo_src.name}  ({len(ceo)} interpretados, "
-          f"{int(ceo['uninterpretable'].sum())} no-interpretables)")
-    cross_src = CROSSWALK_DIR / f"ceo_crosswalk_fy{fy}.csv"
-    print(f"         crosswalk: {'ok' if cross_src.exists() else 'FALTA'} ({cross_src})")
+def check(fy, waves=WAVES):
+    for wave in waves:
+        ceo_src, fmt = find_ceo_csv(fy, wave)
+        ceo = load_ceo(fy, wave)
+        print(f"[check] fy{fy} ola {wave}: CEO ({fmt}): {ceo_src.name}  ({len(ceo)} interpretados, "
+              f"{int(ceo['uninterpretable'].sum())} no-interpretables)")
+        cross_src = CROSSWALK_DIR / f"ceo_crosswalk_fy{fy}{wave_suffix(wave)}.csv"
+        print(f"         crosswalk: {'ok' if cross_src.exists() else 'FALTA'} ({cross_src})")
     w_src = OUT_DIR / f"strata_weights_fy{fy}.csv"
     print(f"         weights:   {'ok' if w_src.exists() else 'FALTA'} ({w_src})")
 
@@ -233,17 +265,20 @@ def main():
     ap.add_argument("--export", action="store_true", help="arma outputs/stehman_input_fy<FY>.csv")
     ap.add_argument("--year", type=int, choices=FIRE_YEARS)
     ap.add_argument("--all-years", action="store_true")
+    ap.add_argument("--waves", type=int, nargs="+", choices=WAVES, default=list(WAVES),
+                    help="olas a juntar (por defecto todas: 1 2); `--waves 1` = sólo la ola 1")
     args = ap.parse_args()
 
     if not (args.year or args.all_years):
         ap.error("elegir --year <FY> o --all-years")
     years = FIRE_YEARS if args.all_years else [args.year]
+    waves = sorted(set(args.waves))
 
     if args.check:
         for fy in years:
-            check(fy)
+            check(fy, waves)
     elif args.export:
-        frames = [build(fy) for fy in years]
+        frames = [build(fy, waves) for fy in years]
         if len(frames) > 1:
             combined = pd.concat(frames, ignore_index=True)
             out = OUT_DIR / "stehman_input_all.csv"

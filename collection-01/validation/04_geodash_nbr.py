@@ -66,7 +66,7 @@ andamiaje de auth / chequeo de asset / chequeo de tarea en vuelo de `01_strata_e
 patrón que `03_ceo_export.py` ya usa para no duplicarlo).
 
 Los puntos se leen del CSV local ya generado por `03_ceo_export.py`
-(`outputs/ceo/upload/ceo_upload_fy<FY>.csv` — LON, LAT, PLOTID), no del asset de GEE
+(`outputs/ceo/ceo_upload_fy<FY>.csv`: LON, LAT, PLOTID), no del asset de GEE
 `ceo_points_fy<FY>`: ese asset tiene la geometría nativa VACÍA (`MultiPoint` con
 `coordinates: []` — el upload por CSV a GEE no la arma sola a partir de columnas LON/LAT),
 encontrado el 2026-09-07 al fallar un export con 0 escenas Landsat matcheadas. El inspector nunca
