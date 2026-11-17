@@ -4,9 +4,10 @@ collection-01/validation/05_stehman_export.py
 
 Paso 5 de la validación — junta la interpretación de Collect Earth Online (CEO) con la tabla
 llave (`ceo_crosswalk_fy<FY>.csv`, paso 3) y arma el input listo para `mapaccuracy::stehman2014()`
-en R (docs/10-validation.md §9). Este repo no corre el estimador — no hay R instalado en esta
-máquina (2026-09-20) y el estimador lo corre Iván de su lado; este paso deja preparado exactamente
-lo que `stehman2014(s, r, m, Nh_strata)` espera, para que unirlo sea un `read.csv()`.
+en R. Este paso no corre el estimador: deja preparado exactamente lo que
+`stehman2014(s, r, m, Nh_strata)` espera, y `06_stehman_compute.R` lo corre
+(`Rscript collection-01/validation/06_stehman_compute.R`; R 4.6 + `mapaccuracy` están instalados
+en la máquina de Ramón desde 2026-11).
 
 100% LOCAL — no toca GEE.
 
@@ -53,7 +54,8 @@ paso (docs/10 §9: "el estimador usado es Stehman 2014, no Olofsson", ver docstr
 
 USO
 ---
-    $PYTHON collection-01/validation/05_stehman_export.py --check
+    $PYTHON collection-01/validation/05_stehman_export.py --check --all-years
+    $PYTHON collection-01/validation/05_stehman_export.py --export --all-years --waves 1
     $PYTHON collection-01/validation/05_stehman_export.py --export --year 2022
     $PYTHON collection-01/validation/05_stehman_export.py --export --all-years
 """
