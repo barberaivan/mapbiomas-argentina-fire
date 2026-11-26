@@ -4,9 +4,11 @@ The second half of step 07. [`07-vector_to_raster.md`](07-vector_to_raster.md) s
 **pixels** are made — the object selection, the calendar partition, the grid, and sub-steps 07a
 (month of burn), 07b (the local scar build) and 07c (the scar rasters). This file says what is
 **packaged from them**: the shape every published asset takes, **07d**'s nine derived subproducts,
-and **07e**'s merged fire-object polygon layer for early users.
+**07e**'s merged fire-object polygon layer for early users, and **07f**, the same layer as one
+zipped GeoPackage for people who will never open Earth Engine.
 
-Nothing here reads a vector from disk or runs locally. 07d derives from 07a's month collection plus
+Nothing in 07d–07e reads a vector from disk or runs locally (07f is the exception, and is built
+locally on purpose). 07d derives from 07a's month collection plus
 the MapBiomas LULC; 07e reads the step-06 object FeatureCollections directly and depends on no other
 sub-step, so it can be rebuilt at any time and in any order. The order of operations for the whole
 step, and the commands for 07a–07c, are in the other file.
@@ -25,6 +27,11 @@ $PYTHON collection-01/workflow/07-burned_area_polygons.py --launch              
 $PYTHON collection-01/workflow/07-burned_area_polygons.py --launch --overwrite  # re-export in place
 $PYTHON collection-01/workflow/07-burned_area_polygons.py --verify              # THE gate ("`objects_raw_2021` is duplicated in storage")
 $PYTHON collection-01/workflow/07-burned_area_polygons.py --set-props           # after it lands
+
+# 07f  — the direct-download zip. After 07e has landed and passed --verify. Local, in tmux.
+$PYTHON collection-01/scripts/polygons_asset_table.py                   # the asset's table, once per version
+Rscript collection-01/workflow/07-polygons_direct_download_zip.R --check   # the gate, nothing written
+Rscript collection-01/workflow/07-polygons_direct_download_zip.R --build   # gate -> GPKG -> re-gate -> zip
 ```
 
 > **Citing across the two files.** `docs/07` on its own means
@@ -62,6 +69,7 @@ anything if each band *is* a year.
 | `FINAL_PRODUCTS/…_annual_burned_scar_size_range_v<N>` | single multiband image | `scar_area_ha_1999` … (see below) | uint8 / `mode` | idem |
 | `FINAL_PRODUCTS/…_<subproduct>_v<N>` (×9) | single multiband image | one band per year or per window | see "The nine products" | `07-subproducts.py` |
 | `FINAL_PRODUCTS/burned_area_polygons_v<N>` | one FeatureCollection, all 28 fire-years | ten properties | — | `07-burned_area_polygons.py` |
+| `data/polygons-download/burned_area_polygons_v<N>.gpkg.zip` (**store**, not GEE) | one zipped GeoPackage, one layer | the same ten properties | — | `07-polygons_direct_download_zip.R` |
 
 ⚠️ **The size-range bands are named `scar_area_ha_<year>`, NOT `scar_size_range_<year>`.** That is
 not a copy-paste slip: the reference inherits the band names from the area product, and the publish
@@ -488,12 +496,106 @@ storable form; the caveat is the price.
 
 ---
 
+## 07f — the direct-download package
+
+```
+STORE_ROOT/collection-01/data/polygons-download/burned_area_polygons_v<N>.gpkg.zip
+    burned_area_polygons_v<N>.gpkg    layer `burned_area_polygons`, EPSG:4326, MultiPolygon
+    README.txt                        the fields and the caveats, for whoever downloads it
+```
+
+07e's layer as **one file a user downloads**, for the MapBiomas Argentina download page and the
+MapBiomas Argentina Drive: the same fires and the same ten properties as
+`FINAL_PRODUCTS/burned_area_polygons_v<N>`, proven equal by a gate. The zip lands in the store
+(Insync-synced), and its Drive link is what gets handed on. It is not one of the network's
+subproducts and has nothing to do with `ToPublish`.
+
+### Why built locally, and not exported from GEE
+
+The obvious route, `Export.table.toDrive` run from the MapBiomas Argentina account, was weighed and
+rejected (Iván, 2026-11-24):
+
+- **GEE writes no GeoPackage and no Parquet.** Its formats are SHP, GeoJSON, KML/KMZ, CSV and
+  TFRecord.
+- **Shapefile breaks twice.** It caps at 2 GB, which forces 28 files, and it truncates field names
+  to 10 characters, so `calendar_year` would become `calendar_y`.
+- **GeoJSON is several times the size**, so someone would still have to download it, compress it
+  and upload it again.
+- **Someone else would run it every year**, as another user, on a queue we do not see.
+
+Building locally costs nothing new. The store already holds everything 07e was made from: the
+step-05 geometry (`objects_<fy>.gpkg`, the very files the `objects_raw_<fy>` uploads were built
+from), the step-06 call, the metrics and the rule-A AOI tag. The selection is the same one
+`07-calendar_scars.R` and `statistics/fire_counts.R` already apply in R. **The duplicated
+selection code is accepted, not an oversight**: R cannot read `utils/constants.py`, so the
+thresholds are repeated under a KEEP-IN-SYNC note. A drift cannot pass silently either, because the
+gate compares every object against the asset.
+
+**Format: zipped GeoPackage only.** It opens with no extra software in QGIS, ArcGIS, R and Python,
+and has no size or field-name limit. GeoParquet was considered and left out, because it needs a
+GDAL built with Arrow on the user's side. The zip is not decoration: the staircase pixel edges sit
+on a 30 m grid and compress about **5×** (FY2012 measured 82 MB GPKG → 16.6 MB deflate).
+**One file, not one per year**: the `_v2` package measured **3.92 GB GPKG → 0.80 GB zip**
+(795,438,167 bytes, 2026-11-24), 1,012,645 polygons and 63,328,585 ha, the asset's totals to the
+object.
+
+### The gate — proof that the file is the asset
+
+The reference is the **landed** asset, read by `scripts/polygons_asset_table.py` into
+`data/polygons-download-cache/`. It reads the asset and never the `objects_raw_<fy>` sources,
+because those hand an iterating read duplicated FY2021 features ("`objects_raw_2021` is duplicated
+in storage"). It writes two files:
+
+- `asset_table_v<N>.csv`: every feature's ten properties, no geometry;
+- `asset_geo_sample_v<N>.csv`: a seeded ~0.05 % sample with GEE's geodesic area.
+
+`--check` compares the local selection with that table, per fire-year, and `--build` runs the
+same comparison again on the **written** GPKG before zipping. The written file is what counts,
+not what was meant to be written. It checks:
+
+1. **the oid sets are identical, both ways**, and every accepted oid has exactly one geometry in the
+   source GPKG;
+2. **all ten values agree**: dates and years exactly, reals to 1e-6 (the asset passed through a
+   10-decimal DBF on its way in);
+3. **asset rows == local objects + the known vertex split** (`KNOWN_VERTEX_SPLITS`, FY2000 +3);
+4. **geometry**: on the sample, local geodesic area within 0.5 % of GEE's. `_v2` measured a
+   median relative difference of 3.5e-4 and a maximum of 3.9e-3 over 506 features: two area
+   models, the same polygons.
+
+The sample is drawn locally from the table and fetched per fire-year with `inList`. A
+`randomColumn` over the whole collection dies on "User memory limit exceeded".
+
+Any failure stops the build before the zip is written.
+
+### What differs from the GEE layer, on purpose
+
+- **One row per object.** In GEE, FY2000's `2000_57529` is 4 rows ("`oid` is unique per OBJECT,
+  not per row"), a vertex split forced by the shapefile upload. A GeoPackage has no vertex limit,
+  so here it is the one whole multipolygon. **Summing `area_ha` over rows is correct in this
+  file**, which is not true of the asset. The gate expects exactly this difference.
+- **Dates are GeoPackage `DATE` fields**, not strings. They hold the same `YYYY-MM-DD` values, but
+  QGIS and R read them as dates.
+- **No `system:time_start`**, which is an Earth Engine concept.
+
+The two user caveats from 07e still apply and are written into `README.txt`: `calendar_year` is the
+object's modal year, and fire-year 1998 appears in no raster ("Two things users must be told").
+
+### Next year
+
+Re-run the three commands once 07e has been re-exported and has passed `--verify`. Bump
+`PRODUCT_VERSION` in the R script together with `C.PRODUCT_VERSION`; the gate fails loudly if the
+reference table for that version is missing. Extend `FIRE_YEARS` when the series grows.
+
+---
+
 ## Files
 
 | File | Role |
 |---|---|
 | `workflow/07-subproducts.py` | 07d — the nine derived subproducts, from 07a's month collection + `C.PRODUCT_LULC` |
 | `workflow/07-burned_area_polygons.py` | 07e — the merged fire-object polygon layer (`--check` / `--launch` / `--verify` / `--set-props`) |
+| `workflow/07-polygons_direct_download_zip.R` | 07f — the zipped-GeoPackage download, gated against the landed 07e asset (`--check` / `--build`) |
+| `scripts/polygons_asset_table.py` | 07f's reference: the landed 07e asset's attribute table + a geometry sample, to CSV |
 | `scripts/audit_product_properties.py` | the standing property-drift check over the published assets |
 | `scripts/run_07_v2_driver.py` + `scripts/v2_driver_tick.sh` | the unattended cron driver that runs the whole step; board at `logs/v2-driver/STATUS.md` |
 | `utils/constants.py` | `PRODUCT_VERSION`, `PRODUCT_LULC`, `SNIC_CRS`/`SNIC_TRANSFORM`, `SCAR_SIZE_LOWER_HA`, `product_name()` |

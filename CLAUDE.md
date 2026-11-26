@@ -48,7 +48,7 @@ the completed Patagonia pilot — reference, frozen, not active work.
 | `docs/06-object_model.md` | step 06, part 2 — the probit-BART object classifier: predictors, the per-size-band threshold, cross-validation, and the upload to GEE |
 | `docs/06-object_inspection.md` | the QGIS review layer — a diagnostic tool, not a step |
 | `docs/07-vector_to_raster.md` | step 07a–07c — fire-year objects → calendar-year burned pixels: the object exclusion ruleset, the `_v2` re-export, the month-of-burn and scar builds |
-| `docs/07-published_products.md` | step 07d–07e — the nine derived subproducts and the fire-object polygon layer, with the traps in the reference encodings |
+| `docs/07-published_products.md` | step 07d–07f — the nine derived subproducts, the fire-object polygon layer and its zipped-GeoPackage download, with the traps in the reference encodings |
 | `docs/08-postprocessing.md` | step 08 — Argentina's route through the network's shared post-processing spec, and what is still undecided |
 | `docs/external/mapbiomas-fuego-reference.md` | **the network's spec as we read it** — code we do not own, pinned to a commit. Not a to-do list, and it goes stale silently |
 | [`docs/notes/`](collection-01/docs/notes/) | the **lab notebook**: benchmarks, abandoned roads, post-mortems, status snapshots. Cited by filename; see its `README.md` |

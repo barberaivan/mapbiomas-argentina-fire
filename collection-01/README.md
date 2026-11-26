@@ -60,6 +60,8 @@ beside their own code rather than in `docs/`.
 | `objects-analysis/` | every reported table and plot from the step-06 scripts and notebook | 2 MB |
 | `objects-inspect-cache/` | 28 QGIS layers + a `.qgz` project — **regenerable** | 6.3 GB |
 | `objects-upload-cache/` | the 28 GEE upload zips — **regenerable** | 8.4 GB |
+| `polygons-download/` | step-07f output: `burned_area_polygons_v<N>.gpkg.zip`, the polygon layer as one download | 0.8 GB |
+| `polygons-download-cache/` | 07f's reference tables from the GEE asset + the unzipped GPKG — **regenerable** | 4 GB |
 | `statistics/` | every step-09 input and output: the toolkit CSVs, the denominators, the `factsheet_*` tables, the three rasters and `figures/` | ~160 MB |
 
 Two rules: a fire is an **object** (the layer is sparse, not an OBIA partition), and a

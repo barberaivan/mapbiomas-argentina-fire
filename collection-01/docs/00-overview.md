@@ -92,7 +92,7 @@ Step 07 is documented in **two** files, because it is two jobs.
 [`07-vector_to_raster.md`](07-vector_to_raster.md) says how the burned **pixels** are made — which
 objects contribute, the calendar partition, the pinned grid — and covers 07a–07c;
 [`07-published_products.md`](07-published_products.md) says what is **packaged** from them: the
-shape every published asset takes, 07d's nine subproducts, 07e's fire-object polygon layer. Cited
+shape every published asset takes, 07d's nine subproducts, 07e's fire-object polygon layer, 07f's downloadable copy of it. Cited
 bare, `docs/07` means the first.
 
 **There is also a `08-postprocessing.md`, and it is not a step we run.** No script bears the number
