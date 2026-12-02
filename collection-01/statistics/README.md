@@ -26,5 +26,5 @@ maps and `factsheet_events_stats.py` computes the numbers their text quotes — 
 eventos".
 
 `excel_workbook.R` turns those same tables into **`mapbiomas-arg-fire-stats.xlsx`**
-(`../data/statistics/`), the Spanish, six-sheet workbook published on the web page alongside the
+(`../data/statistics/`), the Spanish, nine-sheet workbook (ecorregiones + provincias) published on the web page alongside the
 maps — see [`docs/statistics.md`](docs/statistics.md) "Excel table for the web page".

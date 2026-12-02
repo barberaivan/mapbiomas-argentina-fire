@@ -15,9 +15,11 @@ product** — it exists to communicate results. The maps themselves are
 | **denominator** | burnable area per ecorregión — **one constant**, no year dimension | us, one small GEE export | §3 |
 | **fire counts** | events per ecorregión × año × mes, and their sizes | us, **locally**, off the fire polygons — never GEE | §4 |
 
-**Scope: ecorregión only.** Departamento and provincia are December (Bariloche) work. One
-territorial cut is what makes the whole stage one export on our side and one cut asked of
-the toolkit.
+**Scope: ecorregión, plus provincia in absolute hectares.** Everything in the factsheet is
+per ecorregión. The provincia cut comes free from the same toolkit run (`*_Provincia.csv`) and
+feeds only the workbook's three province sheets, without a `%` because there is no burnable
+denominator at that cut ("What these tables cannot answer"). Departamento is not scheduled.
+One territorial cut on our side is what makes the denominator one export.
 
 ---
 
@@ -90,7 +92,7 @@ collection-01/data/statistics/    every statistics input and output (Insync stor
                                   1-18, PNG + PDF, plus one `figNN_datos.csv` per figure
                                   (the two national maps and Ramón's fig 15 have none)
   mapbiomas-arg-fire-stats.xlsx   THE PUBLISHED WORKBOOK ("Excel table for the web page",
-                                  below) — six sheets, all Spanish, all ecoregions
+                                  below) — nine sheets, all Spanish, all ecoregions + 24 provincias
   pyrorregions/                   ⚠️ NOT OURS: the pirorregiones (lámina 5) are Ramón's
                                   work. Every file he sends goes here, as received — the
                                   preliminary polygons (`pirorregiones_preliminar_shp.zip`)
@@ -403,7 +405,7 @@ análisis 6 (land-cover change around fire) are not in it. The three láminas ar
 
 ### 5.1 `factsheet_tables.R` — the plot-ready tables
 
-Reads the three sources, writes ten tables into `data/statistics/`. All of them are small,
+Reads the three sources, writes the tables below into `data/statistics/`. All of them are small,
 and between them they hold every number the factsheet quotes.
 
 | table | what |
@@ -416,6 +418,7 @@ and between them they hold every number the factsheet quotes.
 | `factsheet_pirogram.csv` | ecorregión × mes: área e incendios por año, sus dos `share_*` normalizados, densidad |
 | `factsheet_season_fits.csv` | the cyclic GAM through those 12 points |
 | `factsheet_region_scalars.csv` | **one row per ecorregión — every scalar a map can paint** |
+| `factsheet_prov_{annual,monthly,lulc}.csv` | provincia × año (× mes, × clase): `burned_ha` absolutos, zero-filled grid; feed only the workbook |
 
 Two things are decided here rather than in the notebook, because they are analysis:
 
@@ -1631,9 +1634,10 @@ figures are deliberately selective — 5 of the 12 ecoregions in the annual seri
 in the pirograms (fig09–12), and the two raster maps have no table at all (a map is not
 tabular data, and both rasters are gigabytes at native resolution — statistics.md §5.5, §5.6).
 This workbook is the un-selective version: **every ecoregion, every year**, for the series and
-the pirogram alike, plus one table that is not in the factsheet in any form.
+the pirogram alike, plus one table that is not in the factsheet in any form, plus the provincia
+cut the factsheet never uses.
 
-Six sheets:
+Nine sheets:
 
 | sheet | rows | source(s) | what |
 |---|---|---|---|
@@ -1642,6 +1646,9 @@ Six sheets:
 | **Distribución intraanual** | 156 (13 × 12) | `factsheet_pirogram.csv` | the pirogram's numbers — burned area and fire counts by month, both actual and as a `%` of the region's own year — for all 13 rows instead of the 4 the factsheet draws |
 | **Cobertura quemada por año** | 378 (14 clases × 27) | `factsheet_lulc_pct.csv` (nivel 2, national) + `factsheet_lulc_share.csv` (for the nivel1 crosswalk) | **not in the factsheet in this form**: burned ha, the class's own total area (Y−1, §2.2), and burned ha subtracted from it — one row per (class, year), national only, as asked |
 | **Composición de lo quemado** | 14 | `factsheet_lulc_share.csv` (nivel 2, national) | fig02's own table verbatim, relabelled: accumulated burned ha 1999–2025 by nivel-2 class (with its nivel-1 family alongside) and its `%` of everything burned — no year column, because it is a 27-year accumulation, not a series |
+| **Área quemada por provincia** | 648 (24 × 27) | `factsheet_prov_annual.csv` | burned ha/Mha per provincia and year, **absolute — no `%`**, no burnable denominator at this cut |
+| **Área quemada provincia y mes** | 7,776 (24 × 27 × 12) | `factsheet_prov_monthly.csv` | the same by month; the months add up to the annual sheet (gated in `factsheet_tables.R`) |
+| **Cobertura quemada por provincia** | ~6,200 | `factsheet_prov_lulc.csv` | burned ha per provincia × año × nivel-2 class, Y−1 cover, burnable classes only, burned rows only |
 | **Notas** | — | — | what the file is, the date it was built, its sources, and the conventions (calendar year, constant denominator, Y−1 land cover) that apply to every other sheet |
 
 **Both land-cover sheets are national only, on purpose** — per-ecoregion class breakdowns exist
@@ -1683,6 +1690,7 @@ property of the model, not a real burned percentage.
 | 1 | **The burned-area table is the network's toolkit's**, run with our ecoregion layer; we compute **only the burnable denominator**. No JS fork, no hand-written reducer | Iván, 2026-09-11 / 09-14 |
 | 2 | The toolkit exports to **GCS** (`gs://mapbiomas-fire/data-container/stats/…`, downloaded into `data/statistics/`); our own denominator export goes to **Drive** | Iván, 2026-09-14 |
 | 3 | **September computes at ecorregión only.** Departamento and provincia are December (Bariloche) | Iván, 2026-09-14 |
+| 3b | **Provincia joins the workbook in absolute hectares** (no `%`, no national row), straight from the toolkit's `*_Provincia.csv`. Departamento is postponed and not on the roadmap | Iván, 2026-12-02 |
 | 4 | The denominator is a **constant burnable layer**: the **mode over 1998–2024** of the col-3 burnable classes, reduced as `ecoregion13·10 + status` on the pinned grid | Iván, 2026-09-14 |
 | 5 | Fire counts assign each fire to **every ecorregión it intersects** (`terra::relate`, a predicate, never a geometry); regional counts exceed the national total by design | Iván, 2026-09-15 |
 | 6 | The lattice is pinned (`crs` + `crsTransform`), never `scale: 30`, on our side | Iván, 2026-09-11 |

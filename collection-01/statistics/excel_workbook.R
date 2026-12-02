@@ -277,16 +277,77 @@ write_sheet(wb, "Composición de lo quemado", s5, widths = c(30, 30, 22, 22, 18)
 msg("[hoja 5] Composición de lo quemado: %d filas", nrow(s5))
 
 # =============================================================================
+# 6-8. Por provincia — las mismas magnitudes que la plataforma muestra por
+#      territorio, en HECTÁREAS ABSOLUTAS: no hay área quemable por provincia,
+#      así que no hay % (statistics.md "What these tables cannot answer"). Sin
+#      fila 'Argentina': el total nacional está en las hojas por ecorregión.
+#      Provincias en orden alfabético.
+# =============================================================================
+PROV_COMMENT <- paste(
+  "Una de las 24 jurisdicciones (23 provincias + Ciudad Autónoma de Buenos Aires), límites del IGN.",
+  "Tierra del Fuego, Antártida e Islas del Atlántico Sur: sólo se mapea la parte que cubre la grilla de",
+  "procesamiento; la Antártida y las Islas del Atlántico Sur quedan afuera (no es que no se quemen, es",
+  "que no se observan).")
+ANIO_PROV_COMMENT <- "Año CALENDARIO (enero a diciembre). Serie 1999-2025."
+
+pa <- rd("factsheet_prov_annual.csv")
+s6 <- pa[, .(`Año` = year, Provincia,
+             `Área quemada (ha)`  = round(burned_ha, 1),
+             `Área quemada (Mha)` = round(burned_ha / 1e6, 4))]
+setorder(s6, Provincia, `Año`)
+write_sheet(wb, "Área quemada por provincia", s6, widths = c(8, 44, 16, 14), comments = list(
+  "Año" = ANIO_PROV_COMMENT,
+  "Provincia" = PROV_COMMENT,
+  "Área quemada (ha)" =
+    "Hectáreas quemadas ese año en esa provincia, de los mapas anuales de área quemada. Un 0 es un año sin área quemada mapeada. No hay columna de % quemado: para eso hace falta el área que PUEDE arder en cada provincia, que por ahora sólo está calculada por ecorregión.",
+  "Área quemada (Mha)" =
+    "La columna anterior en millones de hectáreas."
+))
+msg("[hoja 6] Área quemada por provincia: %d filas", nrow(s6))
+
+pm <- rd("factsheet_prov_monthly.csv")
+s7 <- pm[, .(`Año` = year, `Mes (número, 1 = enero)` = month, Mes = month_name, Provincia,
+             `Área quemada (ha)` = round(burned_ha, 1))]
+setorder(s7, Provincia, `Año`, `Mes (número, 1 = enero)`)
+write_sheet(wb, "Área quemada provincia y mes", s7, widths = c(8, 12, 8, 44, 16), comments = list(
+  "Año" = ANIO_PROV_COMMENT,
+  "Mes (número, 1 = enero)" = "El mes calendario, 1 a 12.",
+  "Mes" = "Nombre abreviado del mes calendario (Ene, Feb, ...).",
+  "Provincia" = PROV_COMMENT,
+  "Área quemada (ha)" =
+    "Hectáreas quemadas ese mes en esa provincia. Los 12 meses de un año suman lo de la hoja 'Área quemada por provincia'. OJO con la fecha: el mes de cada píxel se estima entre la última imagen Landsat sin nubes ANTES del fuego y la primera DESPUÉS, así que puede correrse respecto de la fecha real del incendio, sobre todo donde hay muchas nubes o pocas imágenes. Un incendio que cruza el 31 de diciembre queda repartido en dos años."
+))
+msg("[hoja 7] Área quemada provincia y mes: %d filas", nrow(s7))
+
+pl <- rd("factsheet_prov_lulc.csv")
+s8 <- pl[, .(`Año` = year, Provincia,
+             `Clase de cobertura (nivel 2)` = nivel2, `Familia (nivel 1)` = nivel1,
+             `Área quemada (ha)` = round(burned_ha, 1))]
+setorder(s8, Provincia, `Año`, -`Área quemada (ha)`)
+write_sheet(wb, "Cobertura quemada por provincia", s8, widths = c(8, 44, 30, 30, 16), comments = list(
+  "Año" = ANIO_PROV_COMMENT,
+  "Provincia" = PROV_COMMENT,
+  "Clase de cobertura (nivel 2)" =
+    "La clase de cobertura de la Colección 3 de MapBiomas, nivel 2, del AÑO ANTERIOR al incendio (lo que había antes de arder). Sólo clases quemables, igual que en las hojas nacionales: agua, ciudad, suelo desnudo, etc. se excluyen porque el fuego mapeado ahí es error de mapeo. Por eso, sumar esta hoja por provincia y año da apenas menos que la hoja 'Área quemada por provincia'.",
+  "Familia (nivel 1)" =
+    "El grupo grande al que pertenece la clase (Bosques / Vegetación natural herbácea y arbustiva / Áreas de uso agropecuario).",
+  "Área quemada (ha)" =
+    "Hectáreas de esa clase quemadas ese año en esa provincia. Sólo aparecen las combinaciones con área quemada: una clase que no figura para una provincia y un año es un 0."
+))
+msg("[hoja 8] Cobertura quemada por provincia: %d filas", nrow(s8))
+
+# =============================================================================
 # 6. Notas — de qué se trata el archivo, para quien lo abre sin contexto
 # =============================================================================
 notas <- data.table(Nota = c(
   "MapBiomas Fuego Argentina — Colección 1 (1999-2025)",
-  sprintf("Archivo generado el %s por collection-01/statistics/excel_workbook.R", format(Sys.Date(), "%Y-%m-%d")),
+  sprintf("Archivo generado el %s por collection-01/statistics/excel_workbook.R, en el repositorio público https://github.com/mapbiomas/argentina-fire", format(Sys.Date(), "%Y-%m-%d")),
   "",
   "Fuentes: los mapas anuales de área quemada de MapBiomas Fuego Argentina, Colección 1, y el mapa de cobertura y uso del suelo de MapBiomas Argentina, Colección 3.",
-  "El detalle técnico completo -de dónde sale cada número, cómo se calculó- está en collection-01/statistics/docs/statistics.md, sección 'Excel table for the web page'.",
+  "El detalle técnico completo -de dónde sale cada número, cómo se calculó- está en ese mismo repositorio, en collection-01/statistics/docs/statistics.md, sección 'Excel table for the web page'.",
   "",
   "Cobertura territorial: 12 de las 13 ecorregiones de Burkart et al. (1999). Islas del Atlántico Sur no está incluida en ninguna hoja: la grilla de procesamiento no llega a esa región (no hay datos, no es que no se haya quemado).",
+  "Las tres hojas por provincia (24 jurisdicciones, límites del IGN) están en hectáreas absolutas, sin porcentaje: el área que puede arder sólo está calculada por ecorregión. Tampoco tienen fila 'Argentina': el total nacional es el de las hojas por ecorregión (la suma de las provincias difiere en unas pocas hectáreas por año, por diferencias de límites).",
   "Todas las fechas son AÑO CALENDARIO (enero a diciembre). El mapeo interno usa un 'año de fuego' (1 de mayo a 30 de abril) para no cortar una temporada de incendios al medio, pero eso nunca es lo que se reporta -salvo la columna de orden de la hoja 'Distribución intraanual', que es sólo para ordenar un gráfico.",
   "El 'área quemable' de cada ecorregión es una cifra CONSTANTE en el tiempo (no cambia año a año): es el área que puede arder, calculada una sola vez. Por eso un % quemado puede, en principio, superar el 100% si una región llegara a quemarse más que su propia área quemable típica -no sería un error.",
   "Donde se cruza fuego con cobertura del suelo (hojas 'Cobertura quemada por año' y 'Composición de lo quemado'), la cobertura es la del AÑO ANTERIOR al incendio: se reporta qué había antes de arder, no en qué se convirtió el terreno después."

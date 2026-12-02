@@ -35,6 +35,9 @@
 #   factsheet_change.csv        ecorregión x nivel x año x clase ANTES x clase DESPUÉS
 #   factsheet_change_annual.csv idem, resumido: cuánto ardió y cuánto cambió de clase
 #   factsheet_change_summary.csv el escalar del análisis 6: % de lo quemado que cambió
+#   factsheet_prov_annual.csv   provincia x año: burned (ha absolutas, sin %)
+#   factsheet_prov_monthly.csv  provincia x año x mes: burned
+#   factsheet_prov_lulc.csv     provincia x año x clase LULC (sólo quemables): burned
 #
 # ALL CALENDAR YEAR. The fire year (1 May -> 30 Apr) is how the mapping is
 # organised, never how anything is reported. The month axis is nonetheless
@@ -794,6 +797,61 @@ if (!nrow(pat)) {
               value.var = c("ardio", "q_sale"))[
         , lapply(.SD, function(x) if (is.numeric(x)) round(x, 1) else x)])
 }
+
+# ── 8. provincia: área quemada absoluta, para el Excel de la página ──────────
+# The toolkit already exports the provincia cut alongside the ecorregión one
+# (same run, same PREVIOUS-year LULC cross — statistics/docs/statistics.md §2.2).
+# Absolute hectares only: there is no burnable denominator at this cut, so no
+# `%` (statistics/docs/statistics.md "What these tables cannot answer"). No
+# national row either: the sum of the provinces differs from the ecoregion
+# national total by a few ha a year (boundaries; ≤ 182 ha, measured 2026-12-02),
+# and two "Argentina" numbers in one workbook is worse than none.
+#
+# The 24 provinces are taken from the data (every one burned in some year), and
+# the grid is completed with zeros like every table above — a province-year or
+# province-month with no fire is ABSENT from the toolkit's output, not 0.
+read_prov <- function(f, extra = character(0)) {
+  d <- rd(f)
+  setnames(d, c("Área ha", "Ano"), c("burned_ha", "year"))
+  d[, c("Provincia", "year", "burned_ha", extra), with = FALSE]
+}
+prov_ann <- read_prov("annual_burned_Provincia.csv")
+PROVS <- sort(unique(prov_ann$Provincia))
+stopifnot("se esperaban 24 provincias" = length(PROVS) == 24L)
+
+prov_ann <- prov_ann[, .(burned_ha = sum(burned_ha)), by = .(Provincia, year)]
+prov_ann <- merge(CJ(Provincia = PROVS, year = CAL_YEARS), prov_ann,
+                  by = c("Provincia", "year"), all.x = TRUE)
+prov_ann[is.na(burned_ha), burned_ha := 0]
+setorder(prov_ann, Provincia, year)
+wr(prov_ann, "factsheet_prov_annual.csv")
+
+prov_mon <- read_prov("monthly_burned_Provincia.csv", "Mes_id")
+setnames(prov_mon, "Mes_id", "month")
+prov_mon <- prov_mon[, .(burned_ha = sum(burned_ha)), by = .(Provincia, year, month)]
+prov_mon <- merge(CJ(Provincia = PROVS, year = CAL_YEARS, month = 1:12), prov_mon,
+                  by = c("Provincia", "year", "month"), all.x = TRUE)
+prov_mon[is.na(burned_ha), burned_ha := 0]
+prov_mon[, month_name := MONTH_ES[month]]
+setorder(prov_mon, Provincia, year, month)
+# the monthly table must add up to the annual one, province by province
+chk <- merge(prov_mon[, .(m = sum(burned_ha)), by = .(Provincia, year)], prov_ann,
+             by = c("Provincia", "year"))
+stopifnot("provincia: mensual != anual" = chk[, max(abs(m - burned_ha))] < 0.01)
+wr(prov_mon, "factsheet_prov_monthly.csv")
+
+# Same two filters as the ecorregión cross (section 3): the rotated nivel-2
+# names are fixed, and No observado + the non-burnable families are dropped.
+# Only the rows that burned are kept — a class absent from a province-year is 0.
+prov_lulc <- read_prov("annual_burned_coverage_Provincia.csv",
+                       c("Nivel 0", "Nivel 1", "Nivel 2"))
+setnames(prov_lulc, c("Nivel 0", "Nivel 1", "Nivel 2"), c("nivel0", "nivel1", "nivel2"))
+prov_lulc[, nivel2 := fix_n2(nivel2)]   # ⚠️ ver N2_ROTADAS, arriba
+prov_lulc <- prov_lulc[nivel1 != "No observado" & !nivel1 %in% NON_BURNABLE_N1]
+prov_lulc <- prov_lulc[, .(burned_ha = sum(burned_ha)),
+                       by = .(Provincia, year, nivel0, nivel1, nivel2)]
+setorder(prov_lulc, Provincia, year, -burned_ha)
+wr(prov_lulc, "factsheet_prov_lulc.csv")
 
 msg("")
 print(scal[, .(ecoregion, quemable_Mha = round(burnable_ha / 1e6, 2),

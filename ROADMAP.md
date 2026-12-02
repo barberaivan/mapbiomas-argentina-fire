@@ -24,6 +24,12 @@ Read it at the start of every session, before planning anything.
 El braindump que lo originó está absorbido en §1 de ese plan; la versión original queda en el
 historial de git.
 
+**Subir `mapbiomas-arg-fire-stats.xlsx` a la web — coordinar con Gonzalo y Luna.** *Run* (no hay
+código que tocar): el archivo está en `collection-01/data/statistics/`, con nueve hojas desde el
+2 dic (se sumaron tres por provincia). Lo arma `statistics/excel_workbook.R`; qué es cada hoja,
+en `statistics/docs/statistics.md` "Excel table for the web page". Ya le dijimos a GeoFuego que
+se publica "en breve".
+
 ## After
 
 - **Comunicar problema de leyenda**:
