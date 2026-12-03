@@ -1,0 +1,207 @@
+---
+title: "Would HLS shorten the gaps between clear observations?"
+subtitle: "Trial · Landsat (ours) vs HLS · 100 points around Cholila · 2016–2025 · collection-01"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    embed-resources: true
+    fig-width: 10
+    fig-height: 5
+---
+
+**A trial, not a decision.** The burn-probability series (step 03, `docs/03-bpts.md`) is built
+from every clear Landsat observation of a pixel, so the time between two consecutive clear
+observations — the **date gap** — sets how fast a burn can be seen and how much regrowth can
+hide it. HLS (Harmonized Landsat Sentinel-2) adds Sentinel-2 from late 2015 onward. This
+notebook asks only how much shorter the gaps get.
+
+The data come from `collection-01/scripts/trial-hls_date_gaps.py`: 100 random points within
+15 km of the 2015 Cholila scar, with every date on which each point is clear, 2016–2025, from
+three sources:
+
+| source | what it is | clear-sky mask |
+|---|---|---|
+| `landsat` | exactly the pipeline's input, `utils.functions.get_landsat` (L5/L7/L8/L9) | QA_PIXEL: dilated cloud, cirrus, cloud, shadow, snow, water |
+| `hls_l30` | NASA HLS L30 v2 (L8/L9 only; **HLS has no L7**) | Fmask: cloud, adjacent, shadow, snow/ice, water |
+| `hls_s30` | NASA HLS S30 v2 (S2A/S2B/S2C) | same Fmask bits |
+
+Scenarios are **unions of date sets per point**, so a date seen by two sources counts once:
+
+- **Landsat (ours)** — `landsat`
+- **HLS** — `hls_l30` ∪ `hls_s30`
+- **Landsat + S30** — `landsat` ∪ `hls_s30`: keep our Landsat stack (with L7) and add Sentinel-2.
+  The most likely shape of a real change.
+
+```{r setup}
+#| message: false
+#| warning: false
+knitr::opts_chunk$set(message = FALSE, warning = FALSE, dev = "png", dpi = 120)
+knitr::opts_knit$set(root.dir = normalizePath(if (dir.exists("collection-01")) "." else "../.."))
+library(data.table)
+library(ggplot2)
+theme_set(theme_bw(base_size = 11))
+```
+
+```{r load}
+DIR <- "collection-01/data/hls-trial"
+obs <- fread(file.path(DIR, "clear_obs.csv"))
+pts <- fread(file.path(DIR, "points.csv"))
+obs[, date := as.IDate(date)]
+
+SCEN <- list(
+  "Landsat (ours)" = "landsat",
+  "HLS (L30 + S30)" = c("hls_l30", "hls_s30"),
+  "Landsat + S30"  = c("landsat", "hls_s30")
+)
+scen <- rbindlist(lapply(names(SCEN), function(s)
+  unique(obs[source %in% SCEN[[s]], .(pid, date)])[, scenario := s]))
+scen[, scenario := factor(scenario, levels = names(SCEN))]
+setorder(scen, scenario, pid, date)
+
+# One row per gap: the days from a clear observation to the next one at the same point.
+gaps <- scen[, .(date = date[-1], gap = as.numeric(diff(date))), by = .(scenario, pid)]
+gaps[, `:=`(year = year(date), month = month(date))]
+
+pal <- c("Landsat (ours)" = "#4C72B0", "HLS (L30 + S30)" = "#DD8452", "Landsat + S30" = "#55A868")
+```
+
+## What went in
+
+Clear point-observations per source and sensor, before dedup (overlapping paths/rows and MGRS
+tiles see the same date twice). `r uniqueN(obs$pid)` of the 100 points have at least one clear
+observation (a point on water would never be clear and would drop out).
+
+```{r inputs}
+dcast(obs[, .N, by = .(source, sensor)], sensor ~ source, value.var = "N", fill = 0)
+```
+
+```{r map}
+#| fig-width: 5
+#| fig-height: 5
+ggplot(pts, aes(lon, lat)) +
+  geom_point(aes(colour = pid %in% obs$pid)) +
+  scale_colour_manual(values = c(`TRUE` = "black", `FALSE` = "red"),
+                      labels = c(`TRUE` = "has clear obs", `FALSE` = "never clear (water)"),
+                      name = NULL) +
+  coord_quickmap() + theme(legend.position = "bottom")
+```
+
+## The gap distribution
+
+```{r summary}
+q <- gaps[, .(n_gaps = .N,
+              obs_per_pt_yr = round(.N / uniqueN(pid) / uniqueN(year), 1),
+              mean = round(mean(gap), 1),
+              p25 = quantile(gap, .25), median = median(gap),
+              p75 = quantile(gap, .75), p90 = quantile(gap, .90), p99 = quantile(gap, .99),
+              max = max(gap),
+              `% > 16 d` = round(100 * mean(gap > 16), 1),
+              `% > 32 d` = round(100 * mean(gap > 32), 1),
+              `% > 64 d` = round(100 * mean(gap > 64), 1)),
+          by = scenario]
+knitr::kable(q)
+```
+
+```{r hist}
+#| fig-height: 6
+ggplot(gaps[gap <= 100], aes(gap, fill = scenario)) +
+  geom_histogram(binwidth = 1, boundary = 0.5) +
+  facet_wrap(~scenario, ncol = 1, scales = "free_y") +
+  scale_fill_manual(values = pal, guide = "none") +
+  labs(x = "days between consecutive clear observations (gaps > 100 d not shown)",
+       y = "number of gaps")
+```
+
+The empirical CDF, **weighted by days rather than by gaps**, says more for detection: a gap of 60
+days covers 60 days on which a fire could happen and go unseen until the next clear image.
+`P(gap ≤ x)` weighted by gap length is the share of calendar time that falls inside a gap no
+longer than `x`.
+
+```{r ecdf}
+#| fig-width: 10
+#| fig-height: 4.5
+ec <- rbind(
+  gaps[order(gap), .(gap, p = seq_len(.N) / .N, weight = "per gap"), by = scenario],
+  gaps[order(gap), .(gap, p = cumsum(gap) / sum(gap), weight = "per day (time-weighted)"),
+       by = scenario])
+ggplot(ec, aes(gap, p, colour = scenario)) +
+  geom_step() +
+  facet_wrap(~weight) +
+  scale_x_log10(breaks = c(1, 2, 5, 8, 16, 32, 64, 128, 256)) +
+  scale_colour_manual(values = pal) +
+  labs(x = "gap (days, log scale)", y = "cumulative proportion", colour = NULL) +
+  theme(legend.position = "bottom")
+```
+
+## Through the years
+
+Sensor changes drive this: L7 leaves after 2021 (its orbit drifted; decommissioned 2022–24),
+L9 arrives in 2022, S2B and S2C overlap in 2025. HLS before mid-2017 has only S2A.
+
+```{r by-year}
+#| fig-height: 4.5
+yq <- gaps[, .(median = median(gap), p90 = quantile(gap, .9),
+               obs = .N / uniqueN(pid)), by = .(scenario, year)]
+yl <- melt(yq, id.vars = c("scenario", "year"))
+yl[, variable := factor(variable, c("median", "p90", "obs"),
+                        c("median gap (d)", "90th pct gap (d)", "clear obs per point"))]
+ggplot(yl, aes(year, value, colour = scenario)) +
+  geom_line() + geom_point() +
+  facet_wrap(~variable, scales = "free_y") +
+  scale_colour_manual(values = pal) +
+  scale_x_continuous(breaks = seq(2016, 2025, 2)) +
+  labs(x = NULL, y = NULL, colour = NULL) + theme(legend.position = "bottom")
+```
+
+```{r sensors-by-year}
+#| fig-height: 3.5
+sy <- obs[, .(n = uniqueN(paste(pid, date)) / uniqueN(obs$pid)),
+          by = .(source, sensor, year = year(date))]
+ggplot(sy, aes(year, n, fill = sensor)) +
+  geom_col() + facet_wrap(~source) +
+  scale_x_continuous(breaks = seq(2016, 2025, 2)) +
+  labs(x = NULL, y = "clear obs per point", fill = NULL)
+```
+
+## Through the season
+
+Gaps by the month in which they end. Austral winter (snow, persistent cloud) is when the Landsat
+gaps blow up; the fire season (Dec–Mar) is what matters most here.
+
+```{r by-month}
+#| fig-height: 4.5
+ggplot(gaps, aes(factor(month), gap, fill = scenario)) +
+  geom_boxplot(outlier.size = 0.3, position = position_dodge(0.8), width = 0.7) +
+  scale_y_log10(breaks = c(1, 2, 5, 8, 16, 32, 64, 128, 256)) +
+  scale_fill_manual(values = pal) +
+  labs(x = "month in which the gap ends", y = "gap (days, log scale)", fill = NULL) +
+  theme(legend.position = "bottom")
+```
+
+## Longest gap per point and fire season
+
+The worst case a point faces between 1 Dec and 31 Mar — how long a fire could go unseen.
+
+```{r max-gap-season}
+#| fig-height: 4
+gs <- gaps[month %in% c(12, 1, 2, 3)]
+gs[, season := ifelse(month == 12, year + 1L, year)]
+mx <- gs[season %between% c(2017, 2025), .(max_gap = max(gap)), by = .(scenario, pid, season)]
+ggplot(mx, aes(factor(season), max_gap, fill = scenario)) +
+  geom_boxplot(outlier.size = 0.3, position = position_dodge(0.8), width = 0.7) +
+  scale_fill_manual(values = pal) +
+  labs(x = "fire season (Dec of previous year – Mar)", y = "longest gap (days)", fill = NULL) +
+  theme(legend.position = "bottom")
+```
+
+## Caveats
+
+- **Toy sample**: 100 points, one landscape (Andean–Patagonian forest and steppe, cloudy and
+  snowy). The Chaco or the Pampas will look different.
+- **Masks differ**: QA_PIXEL and Fmask are different cloud algorithms. The `landsat` vs `hls_l30`
+  counts for the same L8/L9 scenes (table in "What went in") measure that difference.
+- **Gaps only**: this says nothing about whether S30 reflectance is consistent enough with Landsat
+  for the step-02 models, which were fitted on Landsat alone.

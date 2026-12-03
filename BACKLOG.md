@@ -29,6 +29,18 @@ This is probably for collection 2.
 
 ---
 
+## Input imagery: add Sentinel-2 via HLS (collection 2)
+
+- [ ] **Go on with the HLS trial.** `notebooks/hls_date_gaps.qmd` (100 points around Cholila,
+  2016–2025, from `scripts/trial-hls_date_gaps.py`): adding HLS S30 to our Landsat stack takes
+  the median gap between clear observations from 7 to 5 d and the 90th percentile from 23 to 13 d;
+  HLS alone (L30 + S30) loses L7. Next: repeat over other regions (Chaco, Pampas, Delta) and the
+  whole HLS period; then the harder question — whether S30 reflectance is consistent enough with
+  Landsat for the step-02 models, which were fitted on Landsat alone (refit or harmonize?), and
+  what the extra observations cost in step-03 compute.
+
+---
+
 ## Patagonian forest late dieback as candidates for SNIC (step 04)
 
 - [ ] For collection 2, correct the application of late dieback in Patagonian forests.

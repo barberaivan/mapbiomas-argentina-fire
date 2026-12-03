@@ -107,6 +107,7 @@ the notebook becomes the evidence behind it. Rendered `.html` is tracked alongsi
 | `lr_term_pruning.qmd` | the 129 → top-P cut behind the deployed `P050` |
 | `model_fit_diagnostics.qmd` | per-class fit diagnostics: tuning, coefficients, calibration, OOF, by-fire breakdown (`_model_fit_diagnostics_child.qmd` is its per-class template) |
 | `burn_prob_ts_metrics.qmd`, `bpts_metrics_explained.qmd` | the step-03 summary metrics |
+| `hls_date_gaps.qmd` | trial: would HLS (Landsat + Sentinel-2) shorten the gaps between clear observations? Cholila, 2016–2025 |
 | `snic_candidates_seeds_definition.qmd` | step 04: where the seed and candidate thresholds come from |
 | `categorical_vs_bernoulli.qmd` | formulation notes |
 | `logistic_regression_feature_engineering_ideas.qmd` | feature ideas, not deployed |
