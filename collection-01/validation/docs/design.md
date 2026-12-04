@@ -13,26 +13,30 @@ artefacts that cannot be retrofitted are **the strata rasters** and **the ordere
 
 ## ⚠️ Status, and one thing settled since
 
-**As of 2026-10-06**: wave 1 is 85 % interpreted: 262 (fy2003) / 247 (fy2013) / 255 (fy2022, 2
-uninterpretable) of 300 points per year. Usable points per stratum S1/S2/S3: fy2003 89/83/90,
-fy2013 84/77/86, fy2022 88/80/85. The remaining wave-1 points still have to be interpreted: they
-are part of the random sample, and skipping the hard ones would bias it.
+**As of 2026-12-04, interpretation is complete**: both CEO waves are fully interpreted, 600 points
+per fire-year (S1 150 / S2 150 / S3 300), 1,800 in all, none left uninterpretable.
 
-Results with the v2 map (`07_stehman_v1v2_compare.py` and `08_stehman_v1v2_compute.R`):
+Results with the published v2 map (`07_stehman_v1v2_compare.py` and `08_stehman_v1v2_compute.R`;
+these, not `06`, are the numbers to quote, because `06` scores the v1 band the strata were drawn from):
 
 | | fy2003 | fy2013 | fy2022 |
 |---|---|---|---|
-| User's accuracy, burned | 73.8 % | 73.1 % | 78.8 % |
-| Producer's accuracy, burned | 21.5 % | 21.4 % | 10.3 % |
-| 95 % CI of burned area, relative to the estimate | ±66 % | ±85 % | ±68 % |
+| User's accuracy, burned | 70.0 % | 74.6 % | 79.1 % |
+| Producer's accuracy, burned | 22.8 % | 18.1 % | 16.8 % |
+| Overall accuracy | 96.7 % | 97.3 % | 96.2 % |
+| Error-adjusted burned area | 11.37 Mha | 9.22 Mha | 12.37 Mha |
+| 95 % CI of burned area, relative to the estimate | ±32 % | ±46 % | ±42 % |
 
-Hit rate per stratum, all three years together: S1 73.6 %, S2 87.9 %, S3 96.9 %. Their simple
-average is 86.1 % (95 % CI 83.8–88.5 %). It is not the area-weighted accuracy.
+Hit rate per stratum, all three years together: S1 72.4 %, S2 85.3 %, S3 98.1 %. Their simple
+average is 85.3 % (95 % CI 83.5 to 87.1 %). It is not the area-weighted accuracy.
 
-User's accuracy is the only number precise enough to quote (SE about 0.05). The burned-area CI is
-still too wide: S3 holds about 90 % of the country and has only ~85 points per year. **Do not quote
-hectares yet**: the R scripts use 0.09 ha per pixel, and the pixel totals add up to about 24 % more
-than the country's area. Accuracies are not affected.
+Hectares: the R scripts now give each pixel 0.09 × cos(lat) ha, because a 30 m pixel in EPSG:4326
+shrinks east-west away from the equator. The fixed 0.09 ha used before inflated the pixel total by
+about 24 %. A gap of about 1 % against the country's area (282 vs 279.27 Mha) is still unexplained.
+Accuracies are not affected either way.
+
+Comparison with the global products (MCD64A1, VNP64A1, FireCCI51, GABAM) on the same sample:
+`09_products_compare.py`, whose docstring holds the method. Its outputs stay in `outputs/products/`.
 
 ### Wave 2 (started 2026-10-06)
 
@@ -50,8 +54,7 @@ strata and the validators cannot guess the map's answer from the batch.
   needs a fresh copy of the template, or the same one-line change in their own copy.
 - In CEO, each year's wave 2 is a new project, made from the wave-1 project as a template and using
   the `_w2` CSV.
-- **Pending**: once wave-2 answers come in, `05_stehman_export.py` has to read both waves of each
-  year together.
+- `05_stehman_export.py` reads both waves of each year together (`--waves 1` for wave 1 alone).
 
 `05_stehman_export.py` reads both kinds of CEO export: "sample data" (`<project id>-samples.csv`,
 the one used now) and the older "plot data".
@@ -65,7 +68,7 @@ ran the draw.
 ("Drawing the frozen ordered sample lists"). It is not needed yet: the lists already hold
 566/506/506 points in S1, 4,587/4,533/3,727 in S2 and 5,000 in S3 (fy2003/2013/2022). Also open:
 the exact-`Nh` pixel census, whose `weights_launch()` in `01_strata_export.py` was never re-tested
-after the frame-geometry fix and very plausibly now works, and the hectare issue above.
+after the frame-geometry fix and very plausibly now works.
 
 The paths that were tried and abandoned on the way here — and must not be taken again — are listed
 in [`notes/abandoned-paths.md`](notes/abandoned-paths.md).

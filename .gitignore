@@ -46,3 +46,11 @@ collection-01/logs/
 
 # GDAL/QGIS sidecars for the committed figure rasters
 *.tif.aux.xml
+
+# macOS Finder metadata
+.DS_Store
+
+# Validation data: the sample lists, crosswalks and CEO answers reveal the map and must
+# never reach origin (which feeds the public mapbiomas mirror). See validation/README.md.
+collection-01/validation/ceo_data/
+collection-01/validation/outputs/
