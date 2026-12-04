@@ -6,9 +6,8 @@
 # `01_strata_export.py --weights` (`outputs/strata_weights_fy<FY>.csv`). Excluye las filas
 # `uninterpretable == TRUE` (no entran al estimador, se reportan aparte).
 #
-# Área del píxel: 900 m² (grilla del producto, ~30 m — C.SNIC_TRANSFORM en
-# collection-01/utils/constants.py, EPSG:4326, nominal 30 m). Aproximación, no exacta en
-# EPSG:4326 lat/lon — consistente con cómo el resto del repo trata esta grilla.
+# Las hectáreas usan el área de píxel según la latitud de cada punto, 0.09 * cos(lat) (aproximación
+# esférica: ~0.3 % sobre el elipsoide WGS84), no 0.09 ha fijo.
 #
 # USO
 # ---
@@ -16,7 +15,26 @@
 
 suppressPackageStartupMessages(library(mapaccuracy))
 
-PIXEL_AREA_HA <- 900 / 10000  # 30 m x 30 m = 900 m^2 = 0.09 ha
+# Área de un píxel (ha) según su latitud. La grilla es EPSG:4326 (C.SNIC_TRANSFORM, paso ~30 m en
+# el ecuador), así que el ancho E-O se achica con cos(lat): 0.09 ha fijo inflaba el área.
+pixel_area_ha <- function(lat) 0.09 * cos(lat * pi / 180)
+
+# Área de referencia quemada (ha) y su SE: estimador estratificado con y = quemado * área del píxel
+# del punto. `stehman2014()` no admite áreas de píxel distintas, por eso va aparte; OA/UA/PA siguen
+# saliendo de `stehman2014()` (pesos por píxel).
+burned_area_ha <- function(stratum, burned, lat, Nh) {
+  y <- burned * pixel_area_ha(lat)
+  h <- as.character(stratum)
+  tot <- 0
+  v <- 0
+  for (k in names(Nh)) {
+    yk <- y[h == k]
+    n <- length(yk)
+    tot <- tot + Nh[[k]] * mean(yk)
+    v <- v + Nh[[k]]^2 * (1 - n / Nh[[k]]) * var(yk) / n
+  }
+  c(area = tot, se = sqrt(v))
+}
 FIRE_YEARS <- c(2003, 2013, 2022)
 OUT_DIR <- "collection-01/validation/outputs"  # correr desde la raíz del repo
 
@@ -44,9 +62,12 @@ for (fy in FIRE_YEARS) {
   z <- qnorm(0.975)
   total_px <- sum(Nh_strata)
 
-  est_area_ha <- e$area["burned"] * total_px * PIXEL_AREA_HA
-  est_ci_ha   <- z * e$SEa["burned"] * total_px * PIXEL_AREA_HA
-  mapped_area_ha <- unname(w$n_pixels[w$stratum == 1]) * PIXEL_AREA_HA
+  ba <- burned_area_ha(usable$stratum, usable$ref_burned == "burned", usable$lat, Nh_strata)
+  est_area_ha <- ba[["area"]]
+  est_ci_ha   <- z * ba[["se"]]
+  # S1 = el mapa con el que se sortearon los estratos, NO el publicado. Área media del píxel de S1
+  # estimada con los puntos de S1.
+  mapped_area_ha <- Nh_strata[["1"]] * mean(pixel_area_ha(usable$lat[usable$stratum == 1]))
 
   cat(sprintf("\n=== fy%d ===\n", fy))
   cat(sprintf("interpretados: %d   no-interpretables (excluidos): %d   usables: %d\n",
@@ -73,7 +94,7 @@ for (fy in FIRE_YEARS) {
   results[[as.character(fy)]] <- list(
     fire_year = fy, n_total = n_total, n_uninterpretable = n_uninterp, n_usable = nrow(usable),
     Nh_strata = Nh_strata, mapped_area_ha = mapped_area_ha,
-    estimated_area_ha = unname(est_area_ha), estimated_area_ci95_ha = unname(est_ci_ha),
+    estimated_area_ha = est_area_ha, estimated_area_ci95_ha = est_ci_ha,
     OA = e$OA, SEoa = e$SEoa,
     UA_burned = unname(e$UA["burned"]), SEua_burned = unname(e$SEua["burned"]),
     PA_burned = unname(e$PA["burned"]), SEpa_burned = unname(e$SEpa["burned"])

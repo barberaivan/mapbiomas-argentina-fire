@@ -45,8 +45,8 @@ excluidas — mismo criterio que `06_stehman_compute.R`):
   4. Reporta por año-fuego Y pooled (los 3 años juntos) — por separado son ~50-68 puntos por
      estrato-año, muy poco para un IC angosto.
   5. Escribe `outputs/stratum_accuracy_v1_v2.csv` (hit-rate simple, diagnóstico) y
-     `outputs/stehman_input_v1v2_fy<FY>.csv` (un archivo por año-fuego, `stratum`/`ref_burned`/
-     `map_burned_v1`/`map_burned_v2`, listo para `08_stehman_v1v2_compute.R` — el estimador
+     `outputs/stehman_input_v1v2_fy<FY>.csv` (un archivo por año-fuego, `stratum`/`lat`/`ref_burned`/
+     `map_burned_v1`/`map_burned_v2`; `lat` para el área de píxel del 08, listo para `08_stehman_v1v2_compute.R` — el estimador
      poblacional de Stehman corrido por separado para v1 y v2, NO pooled entre años: cada
      año-fuego tiene su propio `Nh`/área, pooling no aplica ahí).
 
@@ -153,7 +153,7 @@ def build(years):
             usable[f"hit_{v}"] = usable[f"map_burned_{v}"] == usable["ref_burned"]
         per_year[fy] = usable
 
-        r_input = usable[["stratum", "ref_burned", "map_burned_v1", "map_burned_v2"]]
+        r_input = usable[["stratum", "lat", "ref_burned", "map_burned_v1", "map_burned_v2"]]
         r_out = OUT_DIR / f"stehman_input_v1v2_fy{fy}.csv"
         r_input.to_csv(r_out, index=False)
         print(f"[escrito] {r_out}  ({len(r_input)} filas, para 08_stehman_v1v2_compute.R)")
