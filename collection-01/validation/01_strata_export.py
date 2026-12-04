@@ -68,7 +68,7 @@ píxel de corrimiento desalinearía S1 contra el raster de estratos.
 
 USO
 ---
-Autenticarse con la cuenta que tiene acceso a `mapbiomas-argentina` (ramonpagis@gmail.com):
+Autenticarse con la cuenta que tiene acceso a `mapbiomas-argentina` (la de Ramón):
 
     ~/.venvs/gee/bin/earthengine authenticate
 
@@ -141,7 +141,7 @@ STRATUM_LABELS = {1: "quemado (S1)", 2: "borde/evidencia (S2)", 3: "resto (S3)"}
 #
 # `C.GEE_PROJECT` es `mapbiomas-fire-485203`, el proyecto de Iván. Los assets que esta
 # validación lee y escribe están en `mapbiomas-argentina`, y la cuenta con acceso a ese cloud
-# project es ramonpagis@gmail.com. El compute project define contra qué cuota corre el cómputo;
+# project es la de Ramón. El compute project define contra qué cuota corre el cómputo;
 # el path del asset define dónde viven los datos — son dos cosas independientes, pero conviene
 # que coincidan porque `ee.data.listOperations()` está scopeado al compute project.
 VAL_PROJECT = "mapbiomas-argentina"

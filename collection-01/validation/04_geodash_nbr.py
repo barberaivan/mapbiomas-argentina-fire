@@ -89,7 +89,7 @@ esperar a que la cola drene entre tandas.
 
 USO
 ---
-Autenticarse con la cuenta que tiene acceso a `mapbiomas-argentina` (ramonpagis@gmail.com):
+Autenticarse con la cuenta que tiene acceso a `mapbiomas-argentina` (la de Ramón):
 
     $PYTHON collection-01/validation/04_geodash_nbr.py --check  --year 2003
     $PYTHON collection-01/validation/04_geodash_nbr.py --launch --year 2003 --limit 10   # piloto
