@@ -11,44 +11,91 @@ artefacts that cannot be retrofitted are **the strata rasters** and **the ordere
 
 ---
 
-## ⚠️ Status, and one thing to settle before interpreting
+## ⚠️ Status, and one thing settled since
 
-**Nothing has moved since 2026-08-31.** Landed: the three strata rasters (fire-years 2003, 2013,
-2022), the nine frozen ordered lists (3 years × 3 strata) and the three `ceo_points_fy<FY>` GEE
-table assets. Interpretation has not begun. The lists are written to `validation/outputs/frozen/`,
-which is **not tracked in this repo** — they live on the machine that ran the draw.
+**As of 2026-12-04, interpretation is complete**: both CEO waves are fully interpreted, 600 points
+per fire-year (S1 150 / S2 150 / S3 300), 1,800 in all, none left uninterpretable.
+
+Results with the published v2 map (`07_stehman_v1v2_compare.py` and `08_stehman_v1v2_compute.R`;
+these, not `06`, are the numbers to quote, because `06` scores the v1 band the strata were drawn from):
+
+| | fy2003 | fy2013 | fy2022 |
+|---|---|---|---|
+| User's accuracy, burned | 70.0 % | 74.6 % | 79.1 % |
+| Producer's accuracy, burned | 22.8 % | 18.1 % | 16.8 % |
+| Overall accuracy | 96.7 % | 97.3 % | 96.2 % |
+| Error-adjusted burned area | 11.37 Mha | 9.22 Mha | 12.37 Mha |
+| 95 % CI of burned area, relative to the estimate | ±32 % | ±46 % | ±42 % |
+
+Hit rate per stratum, all three years together: S1 72.4 %, S2 85.3 %, S3 98.1 %. Their simple
+average is 85.3 % (95 % CI 83.5 to 87.1 %). It is not the area-weighted accuracy.
+
+Hectares: the R scripts now give each pixel 0.09 × cos(lat) ha, because a 30 m pixel in EPSG:4326
+shrinks east-west away from the equator. The fixed 0.09 ha used before inflated the pixel total by
+about 24 %. A gap of about 1 % against the country's area (282 vs 279.27 Mha) is still unexplained.
+Accuracies are not affected either way.
+
+Comparison with the global products (MCD64A1, VNP64A1, FireCCI51, GABAM) on the same sample:
+`09_products_compare.py`, whose docstring holds the method. Its outputs stay in `outputs/products/`.
+
+### Wave 2 (started 2026-10-06)
+
+300 new points per year, split **S1 50 / S2 50 / S3 200**. Most go to S3 because that is where
+almost all the uncertainty of the burned area sits. A few stay in S1 and S2 so that every batch mixes
+strata and the validators cannot guess the map's answer from the batch.
+
+- The points continue down the same frozen lists, right after wave 1: S1 and S2 ranks 100–149, S3
+  ranks 100–299. No new draw was needed.
+- `03_ceo_export.py --export --all-years --wave 2` writes `ceo_upload_fy<FY>_w2.csv` (LON, LAT,
+  PLOTID only) and `ceo_crosswalk_fy<FY>_w2.csv` (local only, never uploaded). PLOTID runs 301–600,
+  so it never repeats a wave-1 id.
+- Uploaded to GEE as `ceo_points_fy<FY>_w2`, next to the wave-1 `ceo_points_fy<FY>`. The inspector
+  template `ceo_val_00_template` (in the `fuego` repo) looks up the PLOTID in both. Each validator
+  needs a fresh copy of the template, or the same one-line change in their own copy.
+- In CEO, each year's wave 2 is a new project, made from the wave-1 project as a template and using
+  the `_w2` CSV.
+- `05_stehman_export.py` reads both waves of each year together (`--waves 1` for wave 1 alone).
+
+`05_stehman_export.py` reads both kinds of CEO export: "sample data" (`<project id>-samples.csv`,
+the one used now) and the older "plot data".
+
+Also landed: the three strata rasters (fire-years 2003, 2013, 2022), the nine frozen ordered lists
+(3 years × 3 strata) and the three `ceo_points_fy<FY>` GEE table assets. The lists are written to
+`validation/outputs/frozen/`, which is **not tracked in this repo** — they live on the machine that
+ran the draw.
 
 **Still open**: the second pool, which extends the frozen lists to the full 5,000-unit reserve
-("Drawing the frozen ordered sample lists"); the exact-`Nh` pixel census, whose `weights_launch()`
-in `01_strata_export.py` was never re-tested after the frame-geometry fix and very plausibly now
-works; and the validator-facing `ceo_val_00_template` script in the `fuego` repo, which still
-points at the demo asset.
+("Drawing the frozen ordered sample lists"). It is not needed yet: the lists already hold
+566/506/506 points in S1, 4,587/4,533/3,727 in S2 and 5,000 in S3 (fy2003/2013/2022). Also open:
+the exact-`Nh` pixel census, whose `weights_launch()` in `01_strata_export.py` was never re-tested
+after the frame-geometry fix and very plausibly now works.
 
 The paths that were tried and abandoned on the way here — and must not be taken again — are listed
 in [`notes/abandoned-paths.md`](notes/abandoned-paths.md).
 
-> ### ⚠️ The strata were built against the **v1** map, and the product is now **v2**
+> ### ✅ The v1 vs v2 resample asked for below — done (2026-09-21)
 >
-> Found in this review (2026-09-18), not previously recorded. The strata rasters were exported on
-> 2026-08-31, when `C.MONTH_OF_BURN_COL` resolved to `collection1_fire_mask_v1`;
-> `C.PRODUCT_VERSION = 2` landed on 2026-09-11 (`8cf4b7f`), and the published month-of-burn
-> collection is now `_v2` — the layer with exclusion rules A and B applied
-> (`docs/07` "The `_v2` re-export"). So **`S1` is v1's burned pixel set, and the frozen `burned`
-> band records v1's call.**
+> Re-sampled `burned` from v2 at the frozen sample addresses and added it as a second column,
+> `07_stehman_v1v2_compare.py`, sampling `FINAL_PRODUCTS/..._monthly_burned_v{1,2}` (the
+> post-processed, published pair) with the same fire-year OR logic as `01_strata_export.py::our_burn()`.
+> **Verified first**: the frozen v1 `map_burned` column (sourced from `C.MONTH_OF_BURN_COL`, the
+> pre-network-post-processing classification asset) matches this same OR logic recomputed from
+> `FINAL_PRODUCTS/..._monthly_burned_v1` at all 518 interpreted points — **zero mismatches**, so
+> the two `_v1` layers agree exactly at every sampled address for burned/not-burned, and v1 did not
+> need to be re-sampled, only v2.
 >
-> This does **not** invalidate the sample. The estimators require only that the strata partition
-> the population and that the weights are known, and both still hold — a stratum is allowed to be
-> defined by anything, including a superseded map. What it does invalidate is one rule below:
-> **"Estimators and outputs" says the map class is the frozen `burned` band and is never looked up
-> later.** Against v2 it must be looked up again, at the same pixel addresses, or the confusion
-> matrix describes the wrong map. The `col`/`row` addresses stored with every unit exist precisely
-> so that is possible.
+> Two outputs land in `validation/outputs/`: `stratum_accuracy_v1_v2.csv` — raw per-stratum
+> hit-rate (map==ref), Wilson 95% CI, unweighted, a diagnostic not an estimator — and
+> `stehman_results_summary_v1_v2.csv` — `08_stehman_v1v2_compute.R`, `stehman2014()` run
+> separately for v1 and v2 per fire-year (population-level OA/UA/PA, not broken out by stratum;
+> area and its CI come from the reference labels, so they are identical between v1/v2 within a
+> year by construction). **Result: v1 and v2 are not statistically distinguishable at this sample
+> size** — CIs overlap heavily in both outputs; see the CSVs for exact numbers per year/stratum.
 >
-> **To settle before interpretation**: re-sample `burned` from v2 at the frozen addresses and add
-> it as a second column (keeping v1's, which is what defines the strata), and recompute `W2` — v2
-> is a smaller burned set, so `W1` shrinks and some S1 pixels are no longer mapped-burned. Whether
-> the strata themselves should be rebuilt on v2 is a bigger call: rebuilding means new lists and
-> discards the frozen ones.
+> `W2`/`Nh` were **not** recomputed against v2 — still v1's weights, since the strata themselves
+> were not rebuilt. Whether they should be is still a bigger, separate call: rebuilding means new
+> lists and discards the frozen ones. Given v1/v2 came out statistically indistinguishable above,
+> there is no evidence yet that it's worth it.
 
 ---
 
