@@ -76,4 +76,20 @@ They were simply moved to statistics/docs from docs/, but not cleaned.
 
 ---
 
+## Rethink validation
+
+The initial validation had only one pass over all points, as we thought
+fire was easy to determine, at least much easier than land cover. 
+That came with 17/900 points in E3 (the no-map-burned stratum) labeled as burned,
+which made the producer's accuracy terrible (~20 %). Iván reviewed those points
+himself, finding only 4 burned, and 3 of those with low confidence. Most points were
+clear errors from the interpreters, with cases where the NBR-NBR2 time series was flat.
+So, the team needs more training and cross-reviewing to have a reliable validation set.
+So, 
+
+- [ ] run a second-pass for the whole validation;
+- [ ] evaluate whether confidence of interpreters is related to the probability of matching.
+
+---
+
 *Format: `- [ ]` open, `- [x]` done.*

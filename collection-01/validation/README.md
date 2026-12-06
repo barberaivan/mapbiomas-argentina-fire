@@ -32,6 +32,11 @@ at the same points; the numbers to quote come from there (see `docs/design.md`'s
 the map. Rule of thumb: **`outputs/` is what our scripts write, `ceo_data/` is what comes back
 from CEO.**
 
+They are plain local folders, **not** links into the data store: the store is shared widely, and
+this data must reach only the people running the validation. The copy that moves between them is a
+private Drive folder shared only among those people. Ask Iván for access, and never move it into
+the store or link to it from a tracked file.
+
 | Folder | Written by | What it holds |
 |---|---|---|
 | `outputs/raw/` | `02` | the raw draw: every candidate pixel per fire-year, plus the pilot |
@@ -41,6 +46,7 @@ from CEO.**
 | `outputs/*.csv` | `01`, `05`, `07` | strata weights and estimator inputs/results |
 | `ceo_data/wave1/` | `ceo_merge_lican.py` | the **definitive** wave-1 sample data, one file per fire-year: the CEO export with Lican's answers filled in. `05` reads it |
 | `ceo_data/wave2/` | CEO download | the definitive wave-2 sample data (2026-12-04, complete), one file per fire-year (64265 = 2003, 64267 = 2013, 64268 = 2022), renamed to `<project id>-samples.csv` so `05` finds it. `05` joins it with wave 1 |
+| `ceo_data/review/` | a second interpreter | re-checks of CEO answers, one CSV per review, keyed by `fire_year` + `plotid`. `e3_burned_review.csv` (2026-12-06): Iván's re-check of the 17 S3 points called burned. Nothing reads it yet |
 | `ceo_data/old/<date>_<what>/` | CEO download | superseded or partial exports, kept as backup. Nothing reads them |
 
 To refresh wave 1: Lican's 98 points (2026-11-17) were interpreted outside the CEO projects and
