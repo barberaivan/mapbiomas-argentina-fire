@@ -92,10 +92,12 @@ in [`notes/abandoned-paths.md`](notes/abandoned-paths.md).
 > year by construction). **Result: v1 and v2 are not statistically distinguishable at this sample
 > size** — CIs overlap heavily in both outputs; see the CSVs for exact numbers per year/stratum.
 >
-> `W2`/`Nh` were **not** recomputed against v2 — still v1's weights, since the strata themselves
-> were not rebuilt. Whether they should be is still a bigger, separate call: rebuilding means new
-> lists and discards the frozen ones. Given v1/v2 came out statistically indistinguishable above,
-> there is no evidence yet that it's worth it.
+> `Nh` and the `Wh` stay v1's, **and that is correct, not a shortcut**: a unit's stratum is the
+> one it was drawn from, so its inclusion probability is fixed by the v1 partition. Scoring v2
+> means crossing those strata with v2's map class (strata ≠ map classes, Stehman 2014), which is
+> what `08` does. The S1 points v2 no longer maps as burned stay in S1. Moving them to S2/S3
+> would give them weights they were never drawn with. Rebuilding the strata on v2 only matters
+> for a *future* sample, as new lists.
 
 ---
 
