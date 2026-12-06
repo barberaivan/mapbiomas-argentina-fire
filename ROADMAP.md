@@ -18,6 +18,19 @@ Read it at the start of every session, before planning anything.
 
 **Dates.** MapBiomas Argentina col-3 (with fire col-1) launches **24 Sep 2026**. 
 
+## Now
+
+**Validation: re-checking the high-weight "burned" answers.** *Manual review, then run.* The low
+PA (~17–23 % in `validation/docs/design.md`) rests on a few S2/S3 points with large weights.
+- [x] E3: Iván re-checked the 17 S3 "burned" answers; 4 hold. PA rises to 27 / 30 / 33 %.
+- [ ] E2: re-check one full fire-year of the 66 S2 "burned" answers; do the other two depending
+  on how long one takes. Then recompute PA and adjusted area with both reviews.
+- [ ] `05_stehman_export.py` applies `ceo_data/review/*.csv` (*edit → run*), so Ramón reproduces
+  the numbers. Then update `design.md`'s status table.
+
+The review tables, the analysis scripts and the full notes (`NOTES.md`) are in Iván's private
+validation folder, not in the repo: they reveal the map.
+
 ## Next
 
 **Ordenar y limpiar el repo — el plan vive en [`collection-01/docs/DOCS-CLEANUP.md`](collection-01/docs/DOCS-CLEANUP.md)**: el orden de las fases, la plantilla, a dónde va cada archivo y el protocolo de sesión.
