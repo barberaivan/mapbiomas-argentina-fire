@@ -25,8 +25,8 @@ PA (~17–23 % in `validation/docs/design.md`) rests on a few S2/S3 points with 
 - [x] E3: Iván re-checked the 17 S3 "burned" answers; 4 hold. PA rises to 27 / 30 / 33 %.
 - [ ] E2: re-check one full fire-year of the 66 S2 "burned" answers; do the other two depending
   on how long one takes. Then recompute PA and adjusted area with both reviews.
-- [ ] `05_stehman_export.py` applies `ceo_data/review/*.csv` (*edit → run*), so Ramón reproduces
-  the numbers. Then update `design.md`'s status table.
+- [x] `05_stehman_export.py` applies `ceo_data/review/*.csv`; `design.md`'s status table shows CEO
+  and reviewed side by side. Ramón: copy the review CSVs in, re-run `05` → `07 --compute` → `08`.
 
 The review tables, the analysis scripts and the full notes (`NOTES.md`) are in Iván's private
 validation folder, not in the repo: they reveal the map.

@@ -23,7 +23,8 @@ Scripts run in order: `01_strata_export.py` → `02_sample_pool.py` → `03_ceo_
 is the distributed variant of the draw, `demo_small_region.py` is a tutorial that touches nothing
 frozen, and `04_geodash_nbr.py` is a standalone Geo-Dash chart, not a pipeline step.
 `07_stehman_v1v2_compare.py` → `08_stehman_v1v2_compute.R` score the **published** maps (v1 and v2)
-at the same points; the numbers to quote come from there (see `docs/design.md`'s status box).
+at the same points, with the reference after the second-interpreter reviews in `ceo_data/review/`
+(applied by `05`; re-run `05 --export --all-years` → `07 --compute` → `08` after a review changes); the numbers to quote come from there (see `docs/design.md`'s status box).
 `09_products_compare.py` measures MCD64A1, VNP64A1, FireCCI51 and GABAM with the same sample.
 
 ## Where the data lives (not in git)
@@ -46,7 +47,7 @@ the store or link to it from a tracked file.
 | `outputs/*.csv` | `01`, `05`, `07` | strata weights and estimator inputs/results |
 | `ceo_data/wave1/` | `ceo_merge_lican.py` | the **definitive** wave-1 sample data, one file per fire-year: the CEO export with Lican's answers filled in. `05` reads it |
 | `ceo_data/wave2/` | CEO download | the definitive wave-2 sample data (2026-12-04, complete), one file per fire-year (64265 = 2003, 64267 = 2013, 64268 = 2022), renamed to `<project id>-samples.csv` so `05` finds it. `05` joins it with wave 1 |
-| `ceo_data/review/` | a second interpreter | re-checks of CEO answers, one CSV per review, keyed by `fire_year` + `plotid`. `e3_burned_review.csv` (2026-12-06): Iván's re-check of the 17 S3 points called burned. Nothing reads it yet |
+| `ceo_data/review/` | a second interpreter | re-checks of CEO answers, one CSV per review, keyed by `fire_year` + `plotid`. Each CSV has `fire_year`, `plotid` and one `<reviewer>_burned` column (0/1; blank = not reviewed yet, so a half-done review can sit here). `05` puts the reviewed answer in `ref_burned` and keeps CEO's in `ref_burned_ceo`; `--no-review` ignores the folder. `e3_burned_review.csv` (2026-12-06): Iván's re-check of the 17 S3 points called burned; `e2_burned_review.csv`: the 66 S2 ones, in progress. The copy that moves between people is in the private Drive folder |
 | `ceo_data/old/<date>_<what>/` | CEO download | superseded or partial exports, kept as backup. Nothing reads them |
 
 To refresh wave 1: Lican's 98 points (2026-11-17) were interpreted outside the CEO projects and

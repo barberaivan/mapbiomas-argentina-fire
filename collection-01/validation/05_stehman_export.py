@@ -37,7 +37,12 @@ Por año-fuego y por ola (`--waves`, por defecto 1 y 2; agregado 2026-11-17):
   4. Junta por `PLOTID` con `outputs/ceo/ceo_crosswalk_fy<FY>.csv` (paso 3) para traer `stratum` y
      la clase del mapa (`map_burned`, la propia banda `burned` con la que se sorteó — no se
      recalcula ni se vuelve a mirar el asset).
-  5. Escribe `outputs/stehman_input_fy<FY>.csv`, una fila por punto interpretado, listo para:
+  5. Aplica las revisiones de `ceo_data/review/*.csv` (agregado 2026-12-06; `--no-review` las
+     ignora): donde un segundo intérprete re-chequeó un punto, su respuesta reemplaza a la de CEO
+     en `ref_burned`; la original queda en `ref_burned_ceo` y el origen en `reviewed_by`. Formato
+     en `load_reviews()`. Todo lo de aguas abajo lee `ref_burned`, así que 06 y 07 → 08 dan los
+     números revisados sin cambios propios (07 hay que volver a correrlo: copia `ref_burned`).
+  6. Escribe `outputs/stehman_input_fy<FY>.csv`, una fila por punto interpretado, listo para:
 
          s <- df$stratum;  r <- df$ref_burned;  m <- df$map_burned
          w <- read.csv("outputs/strata_weights_fy<FY>.csv")
@@ -58,6 +63,7 @@ USO
     $PYTHON collection-01/validation/05_stehman_export.py --export --all-years --waves 1
     $PYTHON collection-01/validation/05_stehman_export.py --export --year 2022
     $PYTHON collection-01/validation/05_stehman_export.py --export --all-years
+    $PYTHON collection-01/validation/05_stehman_export.py --export --all-years --no-review
 """
 from __future__ import annotations
 
@@ -75,6 +81,7 @@ _s1 = import_module("01_strata_export")
 FIRE_YEARS = _s1.FIRE_YEARS
 
 CEO_DATA = Path(__file__).resolve().parent / "ceo_data"
+REVIEW_DIR = CEO_DATA / "review"
 WAVES = (1, 2)
 
 
@@ -197,12 +204,72 @@ def load_crosswalk(fy, wave=1):
     return df[["PLOTID", "LON", "LAT", "stratum", "map_burned"]]
 
 
+REVIEW_COL_RE = re.compile(r"^(\w+)_burned$")
+
+
+def load_reviews():
+    """Todas las revisiones de `ceo_data/review/*.csv`, una fila por punto revisado.
+
+    Cada CSV trae `fire_year`, `plotid` y UNA columna `<revisor>_burned` (0/1; p. ej.
+    `ivan_burned`), más `<revisor>_confidence` opcional. Las filas con `<revisor>_burned` vacío
+    son puntos todavía sin revisar y se ignoran, así que una revisión a medias puede estar en la
+    carpeta. Un mismo punto en dos revisiones es un error: no hay regla para elegir."""
+    frames = []
+    for src in sorted(REVIEW_DIR.glob("*.csv")):
+        rv = pd.read_csv(src)
+        cols = [c for c in rv.columns
+                if REVIEW_COL_RE.match(c) and c not in ("map_burned", "ref_burned")]
+        if len(cols) != 1 or not {"fire_year", "plotid"} <= set(rv.columns):
+            sys.exit(f"[error] {src.name}: hace falta `fire_year`, `plotid` y exactamente una "
+                     f"columna `<revisor>_burned` (encontré {cols})")
+        col = cols[0]
+        rv = rv[rv[col].notna()]
+        bad = ~rv[col].isin([0, 1])
+        if bad.any():
+            sys.exit(f"[error] {src.name}: `{col}` tiene que ser 0/1, no {sorted(rv.loc[bad, col].unique())}")
+        frames.append(pd.DataFrame({
+            "fire_year": rv["fire_year"].astype(int), "plotid": rv["plotid"].astype(int),
+            "ref_burned_review": rv[col].map({1: "burned", 0: "unburned"}),
+            "reviewed_by": f"{REVIEW_COL_RE.match(col).group(1)} ({src.name})"}))
+    if not frames:
+        return pd.DataFrame(columns=["fire_year", "plotid", "ref_burned_review", "reviewed_by"])
+    out = pd.concat(frames, ignore_index=True)
+    dup = out.duplicated(["fire_year", "plotid"], keep=False)
+    if dup.any():
+        sys.exit("[error] puntos revisados en más de un CSV de `ceo_data/review/`: "
+                 + ", ".join(f"fy{r.fire_year}/{r.plotid}" for r in out[dup].itertuples()))
+    return out
+
+
+def apply_reviews(df, fy, reviews):
+    """Reemplaza `ref_burned` por la respuesta del revisor donde la haya.
+
+    La respuesta original de CEO queda en `ref_burned_ceo` y el origen en `reviewed_by`, así que
+    el input dice qué cambió. Todo lo de aguas abajo (06, 07 → 08, 09) lee `ref_burned` y usa la
+    referencia revisada sin cambios propios."""
+    rv = reviews[reviews["fire_year"] == fy].drop(columns="fire_year")
+    df = df.merge(rv, on="plotid", how="left", validate="one_to_one")
+    missing = set(rv["plotid"]) - set(df["plotid"])
+    if missing:
+        sys.exit(f"[error] fy{fy}: puntos revisados que no están en la muestra: {sorted(missing)}")
+    hit = df["ref_burned_review"].notna()
+    if (hit & df["uninterpretable"]).any():
+        sys.exit(f"[error] fy{fy}: revisión sobre puntos no-interpretables: "
+                 f"{sorted(df.loc[hit & df['uninterpretable'], 'plotid'])}")
+    df["ref_burned_ceo"] = df["ref_burned"]
+    df.loc[hit, "ref_burned"] = df.loc[hit, "ref_burned_review"]
+    changed = hit & (df["ref_burned"] != df["ref_burned_ceo"])
+    print(f"          revisión: {int(hit.sum())} puntos revisados, {int(changed.sum())} cambian "
+          f"de respuesta")
+    return df.drop(columns="ref_burned_review")
+
+
 def weights_csv_exists(fy):
     return (OUT_DIR / f"strata_weights_fy{fy}.csv").exists()
 
 
 # ---------------------------------------------------------------------------
-def build(fy, waves=WAVES):
+def build(fy, waves=WAVES, reviews=None):
     parts = []
     for wave in waves:
         ceo = load_ceo(fy, wave)
@@ -218,6 +285,12 @@ def build(fy, waves=WAVES):
     if df["plotid"].duplicated().any():
         sys.exit(f"[error] fy{fy}: PLOTID repetidos entre olas: revisar los exports de CEO")
 
+    if reviews is not None:
+        df = apply_reviews(df, fy, reviews)
+    else:
+        df["ref_burned_ceo"] = df["ref_burned"]
+        df["reviewed_by"] = pd.NA
+
     n_total = len(df)
     n_uninterp = int(df["uninterpretable"].sum())
     usable = df[~df["uninterpretable"]].copy()
@@ -225,8 +298,8 @@ def build(fy, waves=WAVES):
     df.insert(0, "fire_year", fy)
     df = df.rename(columns={"LON": "lon", "LAT": "lat"})
     cols = ["fire_year", "plotid", "wave", "lon", "lat", "stratum", "map_burned", "ref_burned",
-            "confidence", "is_border", "uninterpretable", "flagged_reason",
-            "email", "collection_time", "analysis_duration"]
+            "ref_burned_ceo", "reviewed_by", "confidence", "is_border", "uninterpretable",
+            "flagged_reason", "email", "collection_time", "analysis_duration"]
     df = df[cols].sort_values("plotid")
 
     OUT_DIR.mkdir(exist_ok=True)
@@ -255,6 +328,8 @@ def check(fy, waves=WAVES):
               f"{int(ceo['uninterpretable'].sum())} no-interpretables)")
         cross_src = CROSSWALK_DIR / f"ceo_crosswalk_fy{fy}{wave_suffix(wave)}.csv"
         print(f"         crosswalk: {'ok' if cross_src.exists() else 'FALTA'} ({cross_src})")
+    rv = load_reviews()
+    print(f"         revisión:  {int((rv['fire_year'] == fy).sum())} puntos en {REVIEW_DIR}")
     w_src = OUT_DIR / f"strata_weights_fy{fy}.csv"
     print(f"         weights:   {'ok' if w_src.exists() else 'FALTA'} ({w_src})")
 
@@ -269,6 +344,9 @@ def main():
     ap.add_argument("--all-years", action="store_true")
     ap.add_argument("--waves", type=int, nargs="+", choices=WAVES, default=list(WAVES),
                     help="olas a juntar (por defecto todas: 1 2); `--waves 1` = sólo la ola 1")
+    ap.add_argument("--no-review", action="store_true",
+                    help="ignorar ceo_data/review/: las respuestas de CEO tal cual (la tabla "
+                         "original de Ramón)")
     args = ap.parse_args()
 
     if not (args.year or args.all_years):
@@ -280,7 +358,8 @@ def main():
         for fy in years:
             check(fy, waves)
     elif args.export:
-        frames = [build(fy, waves) for fy in years]
+        reviews = None if args.no_review else load_reviews()
+        frames = [build(fy, waves, reviews) for fy in years]
         if len(frames) > 1:
             combined = pd.concat(frames, ignore_index=True)
             out = OUT_DIR / "stehman_input_all.csv"

@@ -17,17 +17,24 @@ artefacts that cannot be retrofitted are **the strata rasters** and **the ordere
 per fire-year (S1 150 / S2 150 / S3 300), 1,800 in all, none left uninterpretable.
 
 Results with the published v2 map (`07_stehman_v1v2_compare.py` and `08_stehman_v1v2_compute.R`;
-these, not `06`, are the numbers to quote, because `06` scores the v1 band the strata were drawn from):
+these, not `06`, are the numbers to quote, because `06` scores the v1 band the strata were drawn from).
+"CEO" is the interpreters' answers as given; "reviewed" replaces the answers a second interpreter
+re-checked (`ceo_data/review/`, applied by `05`; `05 --no-review` gives the CEO column). So far only
+the 17 S3 "burned" answers are reviewed (13 did not hold); the 66 S2 ones are in progress, so the
+reviewed column will move again:
 
-| | fy2003 | fy2013 | fy2022 |
-|---|---|---|---|
-| User's accuracy, burned | 70.0 % | 74.6 % | 79.1 % |
-| Producer's accuracy, burned | 22.8 % | 18.1 % | 16.8 % |
-| Overall accuracy | 96.7 % | 97.3 % | 96.2 % |
-| Error-adjusted burned area | 11.37 Mha | 9.22 Mha | 12.37 Mha |
-| 95 % CI of burned area, relative to the estimate | ±32 % | ±46 % | ±42 % |
+| | fy2003 CEO | reviewed | fy2013 CEO | reviewed | fy2022 CEO | reviewed |
+|---|---|---|---|---|---|---|
+| User's accuracy, burned | 70.0 % | 70.0 % | 74.6 % | 74.6 % | 79.1 % | 79.1 % |
+| Producer's accuracy, burned | 22.8 % | 27.1 % | 18.1 % | 30.4 % | 16.8 % | 33.4 % |
+| Overall accuracy | 96.7 % | 97.3 % | 97.3 % | 98.5 % | 96.2 % | 98.4 % |
+| Error-adjusted burned area | 11.37 Mha | 9.56 Mha | 9.22 Mha | 5.51 Mha | 12.37 Mha | 6.40 Mha |
+| 95 % CI of burned area, relative | ±32 % | ±28 % | ±46 % | ±40 % | ±42 % | ±42 % |
 
-Hit rate per stratum, all three years together: S1 72.4 %, S2 85.3 %, S3 98.1 %. Their simple
+The review re-checks only "burned" answers, so it can only lower omission; a fair version also
+re-checks a random set of "unburned" ones (`BACKLOG.md` "Rethink validation").
+
+Hit rate per stratum (CEO answers), all three years together: S1 72.4 %, S2 85.3 %, S3 98.1 %. Their simple
 average is 85.3 % (95 % CI 83.5 to 87.1 %). It is not the area-weighted accuracy.
 
 Hectares: the R scripts now give each pixel 0.09 × cos(lat) ha, because a 30 m pixel in EPSG:4326
