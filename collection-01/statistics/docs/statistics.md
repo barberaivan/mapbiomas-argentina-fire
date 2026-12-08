@@ -50,6 +50,11 @@ collection-01/statistics/         all statistics + factsheet code
                       "Láminas 6 a 8: los mapas de eventos"
   factsheet_events_stats.py THE NUMBERS OF THOSE SLIDES: annual_burned_v2 x col-3 (Y-1)
                       over each event's AOI and map frame, interactive. Run AFTER the R one
+  products_annual_export.py  THE GLOBAL PRODUCTS (December 2026 workshop): MCD64A1, VNP64A1,
+                      FireCCI51 and GABAM burned area per calendar year x ecorregión, each at
+                      its native resolution, one batch task per product. "Global products:
+                      the annual series", below
+  products_annual_plot.R     its figure: the five series on one time axis
 
 collection-01/notebooks/          ⚠️ FOUR notebooks, TWO ship in September — see §5.0
   factsheet_2026   THE DELIVERABLE (§5.10): the slide-by-slide spec. 16 images,
@@ -104,6 +109,9 @@ collection-01/data/statistics/    every statistics input and output (Insync stor
                                   by factsheet_events_stats.py) and `pnqc_osm.geojson`,
                                   the park boundary cached from OpenStreetMap
   events_stats.csv                the event cross-tab: event x AOI/frame x burned x class
+  products_annual_raw/            the four task CSVs of products_annual_export.py, verbatim —
+                                  GEE writes them HERE, through the comahue Drive + Insync
+  products_annual{,_eco13}.csv    product x year (x ecorregión): burned_ha, MapBiomas included
 ```
 
 The GEE JavaScript is in the **`fuego` repo**, not here:
@@ -133,9 +141,12 @@ quarto render collection-01/notebooks/factsheet_2026.qmd      # §5.10, ~7 min
 Rscript collection-01/statistics/excel_workbook.R                # the .xlsx, below, ~5 s
 Rscript collection-01/statistics/factsheet_events_maps.R         # figs 16-18, ~3 min
 $PYTHON collection-01/statistics/factsheet_events_stats.py       # their numbers, ~1 min
+$PYTHON collection-01/statistics/products_annual_export.py --export   # workshop, 4 tasks, comahue
+$PYTHON collection-01/statistics/products_annual_export.py --check    # ...when Insync has them
+Rscript collection-01/statistics/products_annual_plot.R          # its figure, ~5 s
 ```
 
-Only the exports touch GEE (five scripts, seven tasks: two denominators, three rasters, two crossings), plus `factsheet_events_stats.py`, which reads three small areas interactively with no task. The point of the split is that **everything the factsheet draws
+Only the exports touch GEE (six scripts, eleven tasks: two denominators, three rasters, two crossings, four global products), plus `factsheet_events_stats.py`, which reads three small areas interactively with no task. The point of the split is that **everything the factsheet draws
 is cheap**: the geometry is read once, in `fire_counts.R`, and every figure afterwards is a
 read of a CSV with at most a few thousand rows — so a new figure idea costs seconds, not a
 re-run.
@@ -1680,6 +1691,88 @@ woodiness" order, because a spreadsheet is read as a ranking, not looked at as a
 **every trend value — fit and both confidence bounds, in % and in Mha — is clamped at zero**
 (decided 2026-09-22): the GAM can return a negative lower bound in a flat-trend year, which is a
 property of the model, not a real burned percentage.
+
+## Global products: the annual series
+
+**For the December 2026 workshop** (the comparison-with-other-databases talk): Argentina's burned
+area per calendar year, 1999–2025, from MapBiomas and the four global products the validation
+compares against (`validation/09_products_compare.py`). That script measures *accuracy* on the
+three sampled fire-years; this one is only the *area* series, every year each product has.
+
+| product | GEE collection | native pixel | full calendar years in 1999–2025 |
+|---|---|---|---|
+| MapBiomas | the toolkit's `annual_burned_Ecorregiones.csv` ("The numerator") | 30 m | 1999–2025 |
+| MCD64A1 | `MODIS/061/MCD64A1` | 463 m | 2001–2025 (starts 2000-11) |
+| VNP64A1 | `NASA/VIIRS/002/VNP64A1` | 463 m | 2013–2025 (starts 2012-03) |
+| FireCCI51 | `ESA/CCI/FireCCI/5_1` | 250 m | 2001–2020 (ends 2020-12) |
+| GABAM | `projects/sat-io/open-datasets/GABAM` | 30 m | 2000–2021 (no 1999) |
+
+Ranges checked in GEE on 2026-12-08. Partial years are dropped, not scaled up.
+
+**VNP64A1 is 463 m, not 375 m.** 375 m is the VIIRS I-band, and it is the pixel of the VIIRS
+*active fire* (hotspot) product, `VNP14IMG`. The *burned area* product is delivered on the same
+MODIS 500 m sinusoidal grid as MCD64A1 (nominal 463.3 m, read from the collection in GEE), so the
+two series stay continuous. Active fires feed it as an input, but the map is not at their
+resolution.
+
+**What is counted.** A pixel is burned in year Y if it is flagged at least once in Y: day of
+burn ≥ 1 in any monthly image for the three monthly products (0 is unburned and negatives are
+unobserved or not burnable), and `b1 > 0` in the year's mosaic for GABAM, which is annual and
+has no date. MapBiomas' `annual_burned` counts the same way, so a pixel that burns twice in one
+year counts once in every series.
+
+**Native scale, always.** Each product is reduced on its own grid (`crs` + `crsTransform` read
+from the collection), and `ee.Image.pixelArea()` is evaluated on that grid. A 463 m pixel flagged
+burned therefore contributes its full ~21 ha. That is the product's own area accounting, and
+the coarse products' commission over partly burned cells is part of what the talk compares. Resampling
+everything to one grid would mix that with an artefact of our own: reading a sparse burned
+raster below its resolution changes its area ("The grid").
+
+**The same programming strategy as the toolkit** ("Follow their programming strategy"): one band
+per year (burned pixel area in ha, 0 elsewhere), one territory band painted from
+`C.ECOREGIONS13` as the only mask driver, `ee.Reducer.sum().repeat(n).group(territory)` over the
+national `bounds()` rectangle, no `tileScale`, one batch task per product. The MODIS/VIIRS grids
+are cheap. GABAM is the 30 m one, and an *interactive* national reduce of a single GABAM year
+times out (2026-12-08), which is why everything goes through `Export.table`.
+
+**Straight into the store.** The script runs as the comahue account by default (compute project
+`mapbiomas-argentina`), because its Drive is what Insync syncs into the store.
+`Export.table.toDrive(folder=)` takes a folder **name** and writes into an existing folder of
+that name at any depth, so the tasks land in `data/statistics/products_annual_raw/` and there is
+no download step. That holds only while the name is unique in that Drive (one folder, checked
+2026-12-08). If GEE does not find it, it creates a new folder at the Drive root, and the CSVs show
+up there instead.
+
+**Territory.** The 12 reported ecoregions. Islas del Atlántico Sur is dropped from every product,
+as everywhere in the factsheet ("Islas del Atlántico Sur is NOT reported"), so the five
+national totals cover the same land.
+
+**Gate.** `--check` (local, once Insync has the four files) verifies that the MapBiomas national total equals `factsheet_annual.csv`'s
+Argentina row in every year. `--test-rect` reduces all four products over the Delta del Paraná
+in 2020. Measured 2026-12-08: MCD64A1 232 k ha, VNP64A1 232 k, FireCCI51 273 k, GABAM 275 k.
+
+**Run 2026-12-08** as comahue: all four tasks finished in under 2 min, GABAM included, so a
+re-run is cheap.
+
+**What the series shows, and the GABAM trap.** MapBiomas is the lowest series in most years and
+FireCCI51 tracks it closely until 2009. MCD64A1 and VNP64A1 sit above both, by about 1.5–2.5 Mha
+before 2010 (MCD64A1) and by about 0.5–1 Mha since. All five agree on the peak years (2001, 2003,
+2008, 2017, 2020, 2022). **GABAM is far above everyone before 2010, at 15 Mha in 2000–2001, and
+almost all of the excess is in the Pampa**: 4.4 Mha in 2003 and 1.8–1.9 Mha in 2013 and 2020,
+against roughly 0.1 Mha in every other product. Its pixel values are clean (only `1`, everything else masked), so this is the
+product mapping the agricultural Pampa as burned, not a decoding error. Say so on the slide, or
+show a version without the Pampa: the per-ecoregion table already allows it.
+
+**Outputs.** `products_annual.csv` (product, `res_m`, year, `burned_ha`; Argentina),
+`products_annual_eco13.csv` (the same by ecorregión), and two slide-ready figures with no title
+or caption (the slide carries them): `figures/products_annual_series.{png,pdf}`, Argentina at
+16:7 (a 16:9 slide minus a bottom band), and `figures/products_annual_series_eco.{png,pdf}`, one
+panel per ecorregión at 16:8 with free y and shared x, ordered by row by MapBiomas burned area summed over 1999–2025 (largest first). The palette is IBM's colour-blind-safe set, with MapBiomas on its middle colour
+(magenta). The others are assigned so the series that overlap get the most different hues:
+FireCCI51 blue against MapBiomas, and MCD64A1 violet against VNP64A1 gold. Each product also has
+its own point shape. Each figure also comes as `_sin_gabam`, identical except
+that GABAM is left out, so its Pampa commission no longer sets the y range. Every panel starts
+at y = 0.
 
 ---
 

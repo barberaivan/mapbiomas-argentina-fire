@@ -28,3 +28,8 @@ eventos".
 `excel_workbook.R` turns those same tables into **`mapbiomas-arg-fire-stats.xlsx`**
 (`../data/statistics/`), the Spanish, nine-sheet workbook (ecorregiones + provincias) published on the web page alongside the
 maps — see [`docs/statistics.md`](docs/statistics.md) "Excel table for the web page".
+
+For the December 2026 workshop, `products_annual_export.py` + `products_annual_plot.R` build
+Argentina's annual burned-area series from MapBiomas, MCD64A1, VNP64A1, FireCCI51 and GABAM, each
+at its native resolution — see [`docs/statistics.md`](docs/statistics.md) "Global products: the
+annual series".
