@@ -1084,9 +1084,20 @@ Users of this layer must consider what follows:
 
 \subsection{Useful assets for expert users}
 
-Our algorithm provides intermediate products, like the time series metrics and the 
-SNIC layers, which experienced users may request. They are available as
-GEE assets, and can be made public on request.
+Our algorithm also produces intermediate products, such as the annual time-series metrics of
+burn probability and the SNIC layers, which may be useful to experienced users. They are GEE
+assets with read access open to anyone, under
+
+\begin{center}
+\small\texttt{projects/mapbiomas-argentina/assets/FIRE/COLLECTION-1/WORKFLOW-EXPORTS/}
+\end{center}
+
+\noindent The time-series metrics for 1999--2009 are the one exception. They are also public,
+but live in
+
+\begin{center}
+\small\texttt{projects/mapbiomas-chaco/FIRE/bp\_ts\_metrics}
+\end{center}
 
 \subsection{Where the products live}
 
@@ -1129,6 +1140,10 @@ anyone, rather than through the network's public collection:
 \small\texttt{projects/mapbiomas-argentina/assets/FIRE/COLLECTION-1/FINAL\_PRODUCTS/}\\
 \small\texttt{burned\_area\_polygons\_v2}
 \end{center}
+
+\noindent For users who work outside GEE, it can also be downloaded directly as a zipped
+GeoPackage from
+\href{https://drive.google.com/file/d/1W6-mFW-5PtLDRn5lUsX4kyzlFzRXMxE2/view?usp=sharing}{this Google Drive link}.
 
 \subsection{Using the products in Google Earth Engine}
 
